@@ -73,6 +73,18 @@ jobs:
           RELEASE_BRANCH: trunk
         run: .forgejo/scripts/version.sh
 
+      # Every job after this one publishes with RUNNER_PAT. Without it each would build, sign and
+      # only then be refused by its registry, so say it once here, before any of them starts.
+      - name: Check the publishing token
+        if: steps.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+        run: |
+          if [ -z "$PACKAGES_TOKEN" ]; then
+            echo "RUNNER_PAT is not set for this repository or its organization, so nothing can be published." >&2
+            exit 1
+          fi
+
   web:
     needs: version
     runs-on: public-runner
@@ -263,7 +275,16 @@ jobs:
           TWINE_NON_INTERACTIVE: "1"
         run: |
           set -euo pipefail
-          packages/relay/python/.venv/bin/twine upload --skip-existing --repository-url "$PACKAGES_URL/pypi" out/*.whl out/*.tar.gz
+          # twine takes --skip-existing for PyPI itself and nothing else, so a rerun asks the registry
+          # what it already holds rather than uploading a file twice and failing on the duplicate.
+          held="$(curl -sS -u "$TWINE_USERNAME:$TWINE_PASSWORD" "$PACKAGES_URL/pypi/simple/veloquix-chatbot-relay/" || true)"
+          for file in out/*.whl out/*.tar.gz; do
+            if grep -qF "$(basename "$file")" <<<"$held"; then
+              echo "already published: $(basename "$file")"
+            else
+              packages/relay/python/.venv/bin/twine upload --repository-url "$PACKAGES_URL/pypi" "$file"
+            fi
+          done
           .forgejo/scripts/publish-download.sh out chatbot-relay-python "$VERSION"
 
   go:
