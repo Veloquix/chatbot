@@ -1,0 +1,55 @@
+{
+  "name": "@veloquix/chatbot",
+  "version": "0.0.0-local",
+  "description": "The Veloquix chatbot widget for any website: a themeable chat panel with a floating launcher, plus the headless client underneath it. No framework required.",
+  "keywords": [
+    "veloquix",
+    "chatbot",
+    "chat",
+    "webchat",
+    "widget"
+  ],
+  "author": "Veloquix",
+  "license": "MIT",
+  "homepage": "https://code.veloquix.com/Veloquix/chatbot",
+  "repository": {
+    "type": "git",
+    "url": "https://code.veloquix.com/Veloquix/chatbot",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "registry": "https://code.veloquix.com/api/packages/Veloquix/npm/"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./style.css": "./dist/chatbot.css",
+    "./cdn/chatbot.js": "./dist/cdn/chatbot.js",
+    "./cdn/chatbot.css": "./dist/cdn/chatbot.css",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "style": "./dist/chatbot.css",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "*.css",
+    "./dist/cdn/*.js"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^10.0.11"
+  }
+}

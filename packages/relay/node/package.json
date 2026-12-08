@@ -1,0 +1,45 @@
+{
+  "name": "@veloquix/chatbot-relay",
+  "version": "0.0.0-local",
+  "description": "The server side of a relayed Veloquix chat: opens a chat session for the person your site has signed in. For Node.",
+  "keywords": [
+    "veloquix",
+    "chatbot",
+    "relay"
+  ],
+  "author": "Veloquix",
+  "license": "MIT",
+  "homepage": "https://code.veloquix.com/Veloquix/chatbot",
+  "repository": {
+    "type": "git",
+    "url": "https://code.veloquix.com/Veloquix/chatbot",
+    "directory": "packages/relay/node"
+  },
+  "publishConfig": {
+    "registry": "https://code.veloquix.com/api/packages/Veloquix/npm/"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build"
+  }
+}

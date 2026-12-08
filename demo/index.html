@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veloquix Chatbot · playground</title>
+  <style>
+    :root { --page: #f6f7fb; --card: #fff; --ink: #172033; --muted: #687188; --line: #d9dee8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 880px; margin: 0 auto; padding: 32px 16px 160px; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    h2 { margin: 0 0 10px; font-size: 1rem; }
+    p { margin: 0 0 16px; color: var(--muted); }
+    .card { margin-bottom: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+    select, textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+    textarea { width: 100%; min-height: 150px; font: 12.5px/1.5 ui-monospace, monospace; }
+    .own { padding: 8px 14px; border: 1px solid var(--ink); border-radius: 999px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+    #inline-host { height: 520px; }
+    code { font-size: 0.92em; }
+    .error { color: #9f2020; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Veloquix Chatbot</h1>
+    <p>
+      A playground for the widget. The bot here is scripted and runs in this page; nothing is sent anywhere.
+      Try <code>menu</code>, <code>person</code>, <code>call</code>, <code>date</code> or <code>end</code>.
+      Add <code>?channelId=…&amp;endpoint=…</code> and either <code>&amp;browserToken=…</code> or
+      <code>&amp;sessionUrl=…</code> to the address to talk to a real channel instead.
+    </p>
+
+    <div class="card">
+      <h2>How it opens</h2>
+      <div class="grid">
+        <label>Display
+          <select id="display">
+            <option>popup</option><option>drawer</option><option>modal</option><option>inline</option>
+          </select>
+        </label>
+        <label>Position
+          <select id="position"><option>bottom-right</option><option>bottom-left</option></select>
+        </label>
+        <label>Launcher
+          <select id="launcher">
+            <option value="true">The floating button</option>
+            <option value="text">A button with words</option>
+            <option value="false">None: only the page's own button</option>
+          </select>
+        </label>
+        <label>Colour scheme
+          <select id="colorScheme"><option>light</option><option>dark</option><option>auto</option></select>
+        </label>
+      </div>
+      <p style="margin: 14px 0 0">
+        The page's own button, wired up with <code>trigger: "#own-button"</code>:
+        <button type="button" class="own" id="own-button">Need help? Chat with us</button>
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Theme</h2>
+      <div class="grid" style="margin-bottom: 12px">
+        <label>Start from
+          <select id="preset">
+            <option value="default">The defaults</option>
+            <option value="teal">Teal, rounder</option>
+            <option value="violet">Violet, large</option>
+            <option value="mono">Black and white, square</option>
+          </select>
+        </label>
+      </div>
+      <textarea id="theme" spellcheck="false" aria-label="Theme as JSON"></textarea>
+      <div class="error" id="theme-error" role="alert"></div>
+    </div>
+
+    <div class="card" id="inline-card" hidden>
+      <h2>Inline</h2>
+      <div id="inline-host"></div>
+    </div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

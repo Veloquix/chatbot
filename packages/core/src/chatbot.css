@@ -1,0 +1,667 @@
+/*!
+ * Veloquix Chatbot · https://code.veloquix.com/Veloquix/chatbot · MIT
+ *
+ * THEMING
+ *
+ * Set any --vq-chatbot-* custom property on :root, on body, or on .vq-chatbot itself:
+ *
+ *   :root { --vq-chatbot-accent: #0f766e; --vq-chatbot-radius: 20px; }
+ *
+ * Each one is also a key of the `theme` option, in camelCase (headerBackground is
+ * --vq-chatbot-header-background). A theme option wins over a stylesheet.
+ *
+ *   Colours   accent  accent-text  background  text  muted  border
+ *             header-background  header-text
+ *             bot-bubble  bot-bubble-text  agent-bubble  agent-bubble-text
+ *             user-bubble  user-bubble-text
+ *             input-background  input-border  input-text
+ *             error-background  error-text
+ *             launcher-background  launcher-text
+ *   Type      font-family  font-size
+ *   Sizes     width  height  radius  bubble-radius  button-radius
+ *             launcher-size  offset-x  offset-y  z-index
+ *
+ * For anything the properties don't reach, every element has a vq-chatbot__* class. Write your
+ * rules as ".vq-chatbot .vq-chatbot__header { … }" and load them after this file.
+ *
+ * The --vqc-* properties are internal: they resolve the public ones against the defaults for the
+ * colour scheme in use. Don't set them; they may change.
+ */
+
+/* Lets the script-tag build see that this file is already on the page. */
+:root {
+  --vq-chatbot-stylesheet: 1;
+}
+
+.vq-chatbot {
+  /* Start from a clean slate: nothing inherited from the page reaches in. */
+  all: initial;
+
+  --vqc-accent: var(--vq-chatbot-accent, #275dad);
+  --vqc-accent-text: var(--vq-chatbot-accent-text, #fff);
+  --vqc-background: var(--vq-chatbot-background, #fff);
+  --vqc-text: var(--vq-chatbot-text, #172033);
+  --vqc-muted: var(--vq-chatbot-muted, #687188);
+  --vqc-border: var(--vq-chatbot-border, #d9dee8);
+  --vqc-header-background: var(--vq-chatbot-header-background, #14213d);
+  --vqc-header-text: var(--vq-chatbot-header-text, #fff);
+  --vqc-bot-bubble: var(--vq-chatbot-bot-bubble, #eef1f6);
+  --vqc-bot-bubble-text: var(--vq-chatbot-bot-bubble-text, var(--vqc-text));
+  --vqc-agent-bubble: var(--vq-chatbot-agent-bubble, #e5f2ea);
+  --vqc-agent-bubble-text: var(--vq-chatbot-agent-bubble-text, var(--vqc-text));
+  --vqc-user-bubble: var(--vq-chatbot-user-bubble, var(--vqc-accent));
+  --vqc-user-bubble-text: var(--vq-chatbot-user-bubble-text, var(--vqc-accent-text));
+  --vqc-input-background: var(--vq-chatbot-input-background, #fff);
+  --vqc-input-border: var(--vq-chatbot-input-border, #bec6d4);
+  --vqc-input-text: var(--vq-chatbot-input-text, var(--vqc-text));
+  --vqc-error-background: var(--vq-chatbot-error-background, #fff0f0);
+  --vqc-error-text: var(--vq-chatbot-error-text, #9f2020);
+  --vqc-launcher-background: var(--vq-chatbot-launcher-background, var(--vqc-accent));
+  --vqc-launcher-text: var(--vq-chatbot-launcher-text, var(--vqc-accent-text));
+  --vqc-menu-background: var(--vq-chatbot-background, #fff);
+  --vqc-hover: rgb(0 0 0 / 0.06);
+
+  --vqc-font-family: var(--vq-chatbot-font-family, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  --vqc-font-size: var(--vq-chatbot-font-size, 14px);
+  --vqc-width: var(--vq-chatbot-width, 380px);
+  --vqc-height: var(--vq-chatbot-height, 600px);
+  --vqc-radius: var(--vq-chatbot-radius, 12px);
+  --vqc-bubble-radius: var(--vq-chatbot-bubble-radius, 12px);
+  --vqc-button-radius: var(--vq-chatbot-button-radius, 8px);
+  --vqc-launcher-size: var(--vq-chatbot-launcher-size, 56px);
+  --vqc-offset-x: var(--vq-chatbot-offset-x, 20px);
+  --vqc-offset-y: var(--vq-chatbot-offset-y, 20px);
+  --vqc-z-index: var(--vq-chatbot-z-index, 2147483000);
+
+  /* Where the popup sits above the launcher; zero when there is no launcher. */
+  --vqc-popup-lift: calc(var(--vqc-launcher-size) + 16px);
+  --vqc-side-right: 0;
+  --vqc-side-left: auto;
+
+  display: block;
+  box-sizing: border-box;
+  color: var(--vqc-text);
+  color-scheme: light;
+  font-family: var(--vqc-font-family);
+  font-size: var(--vqc-font-size);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: start;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.vq-chatbot--dark {
+  --vqc-background: var(--vq-chatbot-background, #151b28);
+  --vqc-text: var(--vq-chatbot-text, #e6e9ef);
+  --vqc-muted: var(--vq-chatbot-muted, #9aa3b5);
+  --vqc-border: var(--vq-chatbot-border, #2f3a4f);
+  --vqc-header-background: var(--vq-chatbot-header-background, #0b1324);
+  --vqc-bot-bubble: var(--vq-chatbot-bot-bubble, #232c3d);
+  --vqc-agent-bubble: var(--vq-chatbot-agent-bubble, #1d3328);
+  --vqc-input-background: var(--vq-chatbot-input-background, #1b2232);
+  --vqc-input-border: var(--vq-chatbot-input-border, #3a465c);
+  --vqc-error-background: var(--vq-chatbot-error-background, #3a1d22);
+  --vqc-error-text: var(--vq-chatbot-error-text, #ffb4b4);
+  --vqc-menu-background: var(--vq-chatbot-background, #1b2232);
+  --vqc-hover: rgb(255 255 255 / 0.08);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .vq-chatbot--auto {
+    --vqc-background: var(--vq-chatbot-background, #151b28);
+    --vqc-text: var(--vq-chatbot-text, #e6e9ef);
+    --vqc-muted: var(--vq-chatbot-muted, #9aa3b5);
+    --vqc-border: var(--vq-chatbot-border, #2f3a4f);
+    --vqc-header-background: var(--vq-chatbot-header-background, #0b1324);
+    --vqc-bot-bubble: var(--vq-chatbot-bot-bubble, #232c3d);
+    --vqc-agent-bubble: var(--vq-chatbot-agent-bubble, #1d3328);
+    --vqc-input-background: var(--vq-chatbot-input-background, #1b2232);
+    --vqc-input-border: var(--vq-chatbot-input-border, #3a465c);
+    --vqc-error-background: var(--vq-chatbot-error-background, #3a1d22);
+    --vqc-error-text: var(--vq-chatbot-error-text, #ffb4b4);
+    --vqc-menu-background: var(--vq-chatbot-background, #1b2232);
+    --vqc-hover: rgb(255 255 255 / 0.08);
+    color-scheme: dark;
+  }
+}
+
+/* ---- Defences ---------------------------------------------------------
+ * The widget lives in the page's own DOM so that the page can restyle it. The other side of that
+ * is that the page's broad rules ("button { … }", "input { … }") would reach in, so each kind of
+ * element starts from nothing here and is then styled below by its class alone.
+ */
+
+.vq-chatbot :not(svg, svg *) {
+  /* Back to the browser's own defaults, whatever the page says about divs, spans and the rest. */
+  all: revert;
+}
+
+.vq-chatbot *,
+.vq-chatbot *::before,
+.vq-chatbot *::after {
+  box-sizing: border-box;
+}
+
+.vq-chatbot button,
+.vq-chatbot input,
+.vq-chatbot a,
+.vq-chatbot form,
+.vq-chatbot label,
+.vq-chatbot img,
+.vq-chatbot svg {
+  all: unset;
+  box-sizing: border-box;
+}
+
+.vq-chatbot [hidden] {
+  display: none !important;
+}
+
+.vq-chatbot button,
+.vq-chatbot a {
+  cursor: pointer;
+}
+
+.vq-chatbot button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.vq-chatbot button:focus-visible,
+.vq-chatbot input:focus-visible,
+.vq-chatbot a:focus-visible {
+  outline: 2px solid var(--vqc-accent);
+  outline-offset: 2px;
+}
+
+.vq-chatbot .vq-chatbot__panel:focus {
+  outline: none;
+}
+
+.vq-chatbot .vq-chatbot__icon {
+  display: block;
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+}
+
+/* ---- Panel ------------------------------------------------------------ */
+
+.vq-chatbot .vq-chatbot__panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--vqc-border);
+  border-radius: var(--vqc-radius);
+  background: var(--vqc-background);
+  color: var(--vqc-text);
+}
+
+.vq-chatbot .vq-chatbot__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 3.4em;
+  padding: 0.6em 0.6em 0.6em 1.1em;
+  background: var(--vqc-header-background);
+  color: var(--vqc-header-text);
+  font-weight: 650;
+}
+
+.vq-chatbot .vq-chatbot__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.05em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vq-chatbot .vq-chatbot__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+}
+
+.vq-chatbot .vq-chatbot__icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.3em;
+  height: 2.3em;
+  border-radius: 999px;
+  color: var(--vqc-header-text);
+  opacity: 0.85;
+}
+
+.vq-chatbot .vq-chatbot__icon-button:hover {
+  background: rgb(255 255 255 / 0.14);
+  opacity: 1;
+}
+
+.vq-chatbot .vq-chatbot__icon-button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -2px;
+}
+
+.vq-chatbot .vq-chatbot__menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.vq-chatbot .vq-chatbot__menu-list {
+  position: absolute;
+  top: calc(100% + 0.35em);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 14em;
+  padding: 0.3em;
+  border: 1px solid var(--vqc-border);
+  border-radius: var(--vqc-button-radius);
+  background: var(--vqc-menu-background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  color: var(--vqc-text);
+  font-weight: 400;
+}
+
+.vq-chatbot .vq-chatbot__menu-item {
+  display: block;
+  padding: 0.5em 0.65em;
+  border-radius: calc(var(--vqc-button-radius) * 0.7);
+  color: var(--vqc-text);
+  text-align: start;
+}
+
+.vq-chatbot .vq-chatbot__menu-item:hover,
+.vq-chatbot .vq-chatbot__menu-item:focus-visible {
+  background: var(--vqc-hover);
+}
+
+/* ---- Transcript ------------------------------------------------------- */
+
+.vq-chatbot .vq-chatbot__messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.65em;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1em;
+}
+
+.vq-chatbot .vq-chatbot__message {
+  max-width: 82%;
+  padding: 0.65em 0.85em;
+  border-radius: var(--vqc-bubble-radius);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.vq-chatbot .vq-chatbot__message--bot {
+  align-self: flex-start;
+  background: var(--vqc-bot-bubble);
+  color: var(--vqc-bot-bubble-text);
+}
+
+.vq-chatbot .vq-chatbot__message--agent {
+  align-self: flex-start;
+  background: var(--vqc-agent-bubble);
+  color: var(--vqc-agent-bubble-text);
+}
+
+.vq-chatbot .vq-chatbot__message--user {
+  align-self: flex-end;
+  background: var(--vqc-user-bubble);
+  color: var(--vqc-user-bubble-text);
+}
+
+.vq-chatbot .vq-chatbot__name {
+  display: block;
+  margin-bottom: 0.15em;
+  font-size: 0.8em;
+  font-weight: 650;
+  opacity: 0.7;
+}
+
+.vq-chatbot .vq-chatbot__system {
+  align-self: center;
+  max-width: 90%;
+  color: var(--vqc-muted);
+  font-size: 0.86em;
+  text-align: center;
+}
+
+.vq-chatbot .vq-chatbot__typing {
+  align-self: flex-start;
+  color: var(--vqc-muted);
+}
+
+/* ---- Footer: notices, answer buttons, the text input ------------------- */
+
+.vq-chatbot .vq-chatbot__footer {
+  flex: none;
+}
+
+.vq-chatbot .vq-chatbot__status {
+  padding: 0.65em 1em;
+  color: var(--vqc-muted);
+}
+
+.vq-chatbot .vq-chatbot__error {
+  padding: 0.65em 1em;
+  background: var(--vqc-error-background);
+  color: var(--vqc-error-text);
+}
+
+.vq-chatbot .vq-chatbot__error a {
+  text-decoration: underline;
+}
+
+.vq-chatbot .vq-chatbot__notice,
+.vq-chatbot .vq-chatbot__ended {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.65em 0.8em 0.65em 1em;
+  border-top: 1px solid var(--vqc-border);
+}
+
+.vq-chatbot .vq-chatbot__ended > .vq-chatbot__status,
+.vq-chatbot .vq-chatbot__ended > .vq-chatbot__error {
+  flex: 1 1 12em;
+  padding: 0;
+  background: none;
+}
+
+.vq-chatbot .vq-chatbot__button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6em 0.9em;
+  border-radius: var(--vqc-button-radius);
+  background: var(--vqc-accent);
+  color: var(--vqc-accent-text);
+  font-weight: 600;
+  text-align: center;
+}
+
+.vq-chatbot .vq-chatbot__button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.vq-chatbot .vq-chatbot__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  padding: 0.8em;
+  border-top: 1px solid var(--vqc-border);
+}
+
+.vq-chatbot .vq-chatbot__choice {
+  flex: 0 1 auto;
+}
+
+/* The bot is waiting for the person to call in: the number, and why the chat has to stay open. */
+.vq-chatbot .vq-chatbot__call {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  margin: 0 0.8em 0.6em;
+  padding: 0.7em 0.8em;
+  border: 1px solid var(--vqc-accent);
+  border-radius: var(--vqc-button-radius);
+}
+
+.vq-chatbot .vq-chatbot__call-hint {
+  font-size: 0.92em;
+}
+
+.vq-chatbot .vq-chatbot__call-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.vq-chatbot .vq-chatbot__call-link {
+  display: inline-block;
+  padding: 0.6em 0.9em;
+  border-radius: var(--vqc-button-radius);
+  background: var(--vqc-accent);
+  color: var(--vqc-accent-text);
+  font-weight: 650;
+}
+
+.vq-chatbot .vq-chatbot__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5em;
+  padding: 0.8em;
+  border-top: 1px solid var(--vqc-border);
+}
+
+.vq-chatbot .vq-chatbot__field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3em;
+  min-width: 0;
+}
+
+.vq-chatbot .vq-chatbot__hint {
+  color: var(--vqc-muted);
+  font-size: 0.86em;
+}
+
+.vq-chatbot .vq-chatbot__input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0.6em 0.75em;
+  border: 1px solid var(--vqc-input-border);
+  border-radius: var(--vqc-button-radius);
+  background: var(--vqc-input-background);
+  color: var(--vqc-input-text);
+  cursor: text;
+  /* 16px keeps phones from zooming the page when the input takes focus. */
+  font-size: max(1em, 16px);
+  line-height: 1.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vq-chatbot .vq-chatbot__input {
+    font-size: 1em;
+  }
+}
+
+.vq-chatbot .vq-chatbot__input::placeholder {
+  color: var(--vqc-muted);
+  opacity: 1;
+}
+
+.vq-chatbot .vq-chatbot__input:disabled {
+  opacity: 0.6;
+}
+
+.vq-chatbot .vq-chatbot__input:focus-visible {
+  outline-offset: 0;
+}
+
+/* ---- Launcher ---------------------------------------------------------- */
+
+.vq-chatbot .vq-chatbot__launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  min-width: var(--vqc-launcher-size);
+  height: var(--vqc-launcher-size);
+  border-radius: 999px;
+  background: var(--vqc-launcher-background);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  color: var(--vqc-launcher-text);
+  font-size: 1.05em;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: transform 0.15s ease;
+}
+
+.vq-chatbot .vq-chatbot__launcher:hover {
+  transform: scale(1.05);
+}
+
+.vq-chatbot .vq-chatbot__launcher--text {
+  padding: 0 1.3em 0 1.1em;
+}
+
+.vq-chatbot .vq-chatbot__launcher .vq-chatbot__icon,
+.vq-chatbot .vq-chatbot__launcher-image {
+  display: block;
+  flex: none;
+  width: calc(var(--vqc-launcher-size) * 0.46);
+  height: calc(var(--vqc-launcher-size) * 0.46);
+  object-fit: contain;
+}
+
+/* ---- Floating displays: popup, drawer, modal --------------------------- */
+
+.vq-chatbot--floating {
+  position: fixed;
+  bottom: var(--vqc-offset-y);
+  z-index: var(--vqc-z-index);
+}
+
+.vq-chatbot--bottom-right {
+  right: var(--vqc-offset-x);
+}
+
+.vq-chatbot--bottom-left {
+  --vqc-side-right: auto;
+  --vqc-side-left: 0;
+  left: var(--vqc-offset-x);
+}
+
+.vq-chatbot--no-launcher {
+  --vqc-popup-lift: 0px;
+}
+
+.vq-chatbot--floating .vq-chatbot__panel {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+@starting-style {
+  .vq-chatbot--floating .vq-chatbot__panel {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.vq-chatbot--popup .vq-chatbot__panel {
+  position: absolute;
+  right: var(--vqc-side-right);
+  bottom: var(--vqc-popup-lift);
+  left: var(--vqc-side-left);
+  width: min(var(--vqc-width), calc(100vw - 2 * var(--vqc-offset-x)));
+  height: min(var(--vqc-height), calc(100vh - var(--vqc-offset-y) - var(--vqc-popup-lift) - 16px));
+  height: min(var(--vqc-height), calc(100dvh - var(--vqc-offset-y) - var(--vqc-popup-lift) - 16px));
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.22);
+}
+
+.vq-chatbot--drawer .vq-chatbot__panel {
+  position: fixed;
+  top: 0;
+  right: var(--vqc-side-right);
+  bottom: 0;
+  left: var(--vqc-side-left);
+  width: min(var(--vqc-width), 100vw);
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: 0 0 40px rgb(0 0 0 / 0.22);
+}
+
+@starting-style {
+  .vq-chatbot--drawer .vq-chatbot__panel {
+    transform: translateX(24px);
+  }
+
+  .vq-chatbot--drawer.vq-chatbot--bottom-left .vq-chatbot__panel {
+    transform: translateX(-24px);
+  }
+}
+
+.vq-chatbot--modal .vq-chatbot__panel {
+  position: fixed;
+  inset: 0;
+  width: min(var(--vqc-width), calc(100vw - 32px));
+  height: min(var(--vqc-height), calc(100vh - 32px));
+  height: min(var(--vqc-height), calc(100dvh - 32px));
+  margin: auto;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+}
+
+.vq-chatbot .vq-chatbot__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* A drawer or a modal covers where the launcher sits; its own close button takes over. */
+.vq-chatbot--drawer.vq-chatbot--open .vq-chatbot__launcher,
+.vq-chatbot--modal.vq-chatbot--open .vq-chatbot__launcher {
+  display: none;
+}
+
+/* ---- Inline ------------------------------------------------------------ */
+
+.vq-chatbot--inline {
+  width: 100%;
+  height: var(--vqc-height);
+  max-height: 100%;
+  min-height: 20em;
+}
+
+.vq-chatbot--inline .vq-chatbot__panel {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- Small windows: every floating display fills the screen ------------- */
+
+@media (max-width: 480px) {
+  .vq-chatbot--floating .vq-chatbot__panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .vq-chatbot--floating.vq-chatbot--open .vq-chatbot__launcher {
+    display: none;
+  }
+
+  .vq-chatbot .vq-chatbot__backdrop {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vq-chatbot--floating .vq-chatbot__panel,
+  .vq-chatbot .vq-chatbot__launcher {
+    transition: none;
+  }
+}

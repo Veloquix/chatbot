@@ -1,0 +1,56 @@
+{
+  "name": "@veloquix/chatbot-react",
+  "version": "0.0.0-local",
+  "description": "The Veloquix chatbot for React: a <Chatbot /> component, and a headless useChatbot hook for building your own.",
+  "keywords": [
+    "veloquix",
+    "chatbot",
+    "chat",
+    "webchat",
+    "react",
+    "widget"
+  ],
+  "author": "Veloquix",
+  "license": "MIT",
+  "homepage": "https://code.veloquix.com/Veloquix/chatbot",
+  "repository": {
+    "type": "git",
+    "url": "https://code.veloquix.com/Veloquix/chatbot",
+    "directory": "packages/react"
+  },
+  "publishConfig": {
+    "registry": "https://code.veloquix.com/api/packages/Veloquix/npm/"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "style": "./dist/style.css",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-plugin.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@veloquix/chatbot": "0.0.0-local"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

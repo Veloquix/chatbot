@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veloquix Chatbot · the script tag</title>
+  <style>
+    :root { color-scheme: light; --line: #d9dee8; --muted: #687188; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f7fb; color: #172033; font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 160px; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    p { margin: 0 0 16px; color: var(--muted); }
+    form, .card { margin-bottom: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+    input, select { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+    button { margin-top: 14px; padding: 8px 14px; border: 0; border-radius: 8px; background: #275dad; color: #fff; font: inherit; cursor: pointer; }
+    pre { margin: 0; overflow-x: auto; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>The script tag</h1>
+    <p>
+      Loads the built <code>chatbot.js</code> the way a customer's page does, against a real channel. Fill in the
+      channel and either a browser token (anonymous) or a session route (relayed). The settings live in the
+      address, so a filled-in link can be passed around. <span id="version"></span>
+    </p>
+
+    <form method="get" action="">
+      <div class="grid">
+        <label>Channel id <input name="channelId" required autocomplete="off"></label>
+        <label>Endpoint <input name="endpoint" type="url" placeholder="https://…"></label>
+        <label>Browser token (anonymous) <input name="browserToken" placeholder="wcp_…" autocomplete="off"></label>
+        <label>Session route (relayed) <input name="sessionUrl" placeholder="https://www.example.com/chat/sessions"></label>
+        <label>Title <input name="title" placeholder="Chat"></label>
+        <label>Greeting <input name="greeting"></label>
+        <label>Accent <input name="accent" placeholder="#275dad"></label>
+        <label>Display
+          <select name="display"><option value="">popup</option><option>drawer</option><option>modal</option></select>
+        </label>
+        <label>Position
+          <select name="position"><option value="">bottom-right</option><option>bottom-left</option></select>
+        </label>
+        <label>Colour scheme
+          <select name="colorScheme"><option value="">light</option><option>dark</option><option>auto</option></select>
+        </label>
+      </div>
+      <button type="submit">Load the chat</button>
+    </form>
+
+    <div class="card"><pre id="snippet">Fill in the form to load the chat and see the tag that does it.</pre></div>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var form = document.forms[0];
+      params.forEach(function (value, name) {
+        if (form.elements[name]) form.elements[name].value = value;
+      });
+      if (!params.get("channelId") || !(params.get("browserToken") || params.get("sessionUrl"))) return;
+
+      // Option names in camelCase become data-* attributes in kebab-case.
+      var names = ["channelId", "endpoint", "browserToken", "sessionUrl", "title", "greeting", "accent", "display", "position", "colorScheme"];
+      var script = document.createElement("script");
+      script.src = "/chatbot.js";
+      script.async = true;
+      var lines = ['<script src="' + location.origin + '/chatbot.js" async'];
+      names.forEach(function (name) {
+        var value = params.get(name);
+        if (!value) return;
+        var attribute = "data-" + name.replace(/[A-Z]/g, function (letter) { return "-" + letter.toLowerCase(); });
+        script.setAttribute(attribute, value);
+        lines.push("        " + attribute + '="' + value.replace(/"/g, "&quot;") + '"');
+      });
+      script.setAttribute("data-open", "");
+      script.onload = function () {
+        document.getElementById("version").textContent = "Version " + window.VeloquixChatbot.version + ".";
+      };
+      document.getElementById("snippet").textContent = lines.join("\n") + "></" + "script>";
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>
