@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Veloquix.Chatbot.Relay/Veloquix.Chatbot.Relay.csproj" />
+  <Project Path="tests/Veloquix.Chatbot.Relay.Tests/Veloquix.Chatbot.Relay.Tests.csproj" />
+</Solution>

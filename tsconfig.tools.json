@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "inlineSources": false
+  },
+  "include": ["scripts", "packages/core/scripts", "vitest.config.ts", "demo/vite.config.ts", "demo/*.ts"]
+}

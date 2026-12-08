@@ -1,0 +1,128 @@
+{
+  "about": "What every chat relay does, whatever language it is written in. Each language's tests run these cases against a stand-in for Veloquix (the token endpoint and the chat endpoint), so the five relays can't drift apart, and the widget's tests hold the browser's half of the contract to the same file.",
+  "widgetRequest": { "instanceId": null, "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f" },
+  "options": {
+    "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f",
+    "clientId": "Application-Chat-42",
+    "clientSecret": "s3cret-for-tests"
+  },
+  "token": {
+    "path": "/connect/token",
+    "form": { "grant_type": "client_credentials", "client_id": "Application-Chat-42", "client_secret": "s3cret-for-tests" },
+    "response": { "access_token": "token-{n}", "token_type": "Bearer", "expires_in": 3600 }
+  },
+  "path": "/v1/webchat/{channelId}/vouched-sessions",
+  "hubPath": "/v1/webchat/hub",
+  "cases": [
+    {
+      "name": "starts a chat for the signed-in person and tells the widget where the hub is",
+      "instanceId": null,
+      "user": { "id": "u-1042", "name": "Ada Lovelace", "email": "ada@example.com", "phone": "+15551234567", "locale": "en-US", "attributes": { "plan": "pro" } },
+      "upstream": [
+        { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false } }
+      ],
+      "request": { "instanceId": null, "user": { "id": "u-1042", "name": "Ada Lovelace", "email": "ada@example.com", "phone": "+15551234567", "locale": "en-US", "attributes": { "plan": "pro" } } },
+      "answer": { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false, "hubUrl": "{endpoint}/v1/webchat/hub" } }
+    },
+    {
+      "name": "picks a chat back up, saying only what it knows about the person",
+      "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11",
+      "user": { "id": "u-1042" },
+      "upstream": [
+        { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": true } }
+      ],
+      "request": { "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "user": { "id": "u-1042" } },
+      "answer": { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": true, "hubUrl": "{endpoint}/v1/webchat/hub" } }
+    },
+    {
+      "name": "says a chat is over, with the service's reason",
+      "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11",
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 400, "json": { "reason": "This conversation ended while you were away." } }],
+      "request": { "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "user": { "id": "u-1042" } },
+      "answer": { "status": 400, "json": { "reason": "This conversation ended while you were away." } }
+    },
+    {
+      "name": "says a chat is gone, so the widget starts another",
+      "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11",
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 404, "text": "" }],
+      "request": { "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "user": { "id": "u-1042" } },
+      "answer": { "status": 404, "json": {} }
+    },
+    {
+      "name": "treats a chat that belongs to someone else as gone",
+      "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11",
+      "user": { "id": "u-2000" },
+      "upstream": [{ "status": 403, "text": "This chat belongs to someone else." }],
+      "request": { "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "user": { "id": "u-2000" } },
+      "answer": { "status": 404, "json": {} }
+    },
+    {
+      "name": "does not ask about a chat whose id is not one",
+      "instanceId": "tampered-with",
+      "user": { "id": "u-1042" },
+      "upstream": [],
+      "tokens": 0,
+      "answer": { "status": 404, "json": {} }
+    },
+    {
+      "name": "gets a fresh token when the one it holds is refused",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [
+        { "status": 401, "text": "" },
+        { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false } }
+      ],
+      "tokens": 2,
+      "bearer": "token-2",
+      "request": { "instanceId": null, "user": { "id": "u-1042" } },
+      "answer": { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false, "hubUrl": "{endpoint}/v1/webchat/hub" } }
+    },
+    {
+      "name": "raises credentials that keep being refused as an error of yours",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 401, "text": "" }, { "status": 401, "text": "" }],
+      "tokens": 2,
+      "bearer": "token-2",
+      "error": { "status": 401, "says": "application" }
+    },
+    {
+      "name": "raises a channel it may not open chats on",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 403, "text": "This channel belongs to another account." }],
+      "error": { "status": 403, "says": "another account" }
+    },
+    {
+      "name": "raises a channel that is not there",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 404, "text": "" }],
+      "error": { "status": 404, "says": "channel" }
+    },
+    {
+      "name": "raises a request the service will not take, rather than calling the chat over",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 400, "text": "user fields must be at most 500 characters." }],
+      "error": { "status": 400, "says": "at most 500 characters" }
+    },
+    {
+      "name": "raises a failing service as an error",
+      "instanceId": null,
+      "user": { "id": "u-1042" },
+      "upstream": [{ "status": 503, "text": "Service Unavailable" }],
+      "error": { "status": 503, "says": "503" }
+    },
+    {
+      "name": "needs to know who the chat is for before it asks for anything",
+      "instanceId": null,
+      "user": { "id": "  " },
+      "upstream": [],
+      "tokens": 0,
+      "error": { "says": "user.id" }
+    }
+  ]
+}

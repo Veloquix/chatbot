@@ -1,0 +1,408 @@
+# Builds, tests, signs and publishes the Veloquix chatbot: the widget, and the relay that stands
+# behind it on a customer's server, in every language we support.
+#
+# One run stamps one version (see scripts/version.sh) on everything it produces:
+#
+#   web      @veloquix/chatbot          packages/core           the widget, framework-free, and the script-tag files
+#            @veloquix/chatbot-react    packages/react          the React plugin
+#            @veloquix/chatbot-vue      packages/vue            the Vue plugin
+#            @veloquix/chatbot-relay    packages/relay/node     the relay, for Node
+#            chatbot.js + chatbot.css   packages/core/dist/cdn  what a CDN serves to a <script> tag
+#   dotnet   Veloquix.Chatbot.Relay     packages/relay/dotnet   the relay, for .NET
+#   python   veloquix-chatbot-relay     packages/relay/python   the relay, for Python
+#   go       …/chatbot/packages/relay/go                        the relay, for Go
+#   java     com.veloquix:chatbot-relay packages/relay/java     the relay, for Java
+#
+# Each job:
+#
+#   1. tests its part; the relays all run the cases in spec/relay.json, and so does the widget
+#   2. builds the package
+#   3. checksums and GPG-signs it (scripts/sign.sh)
+#   4. keeps the result as a workflow artifact
+#   5. on trunk, feature/* and bugfix/* pushes, publishes it twice: to this Forgejo's package
+#      registry for the language (npm, NuGet, PyPI, Go, Maven), and to the generic registry with its
+#      signatures and SHA256SUMS for direct download (scripts/publish-download.sh). The CDN's origin
+#      is filled from the script-tag download; putting the files on the CDN itself is not this
+#      workflow's job.
+#
+# Pull requests stop after step 4 and never need a secret.
+#
+# Secrets:
+#   RUNNER_PAT              token with package write access for the owning organization
+#   SDK_SIGNING_KEY         ASCII-armored GPG private key that signs releases
+#   SDK_SIGNING_PASSPHRASE  its passphrase (omit for a key without one)
+#   NUGET_SIGNING_CERT      optional: base64 of a code-signing certificate (.pfx) to author-sign the .nupkg
+#   NUGET_SIGNING_CERT_PASSWORD  its password
+# Variables:
+#   PACKAGES_USER           the account RUNNER_PAT belongs to (default runner_account)
+#
+# Every job runs on the public-runner image (tooling-images, public-runner/), which carries all five
+# toolchains and GnuPG, so nothing is downloaded but the packages' own dependencies.
+
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - trunk
+      - 'feature/**'
+      - 'bugfix/**'
+  pull_request:
+
+env:
+  PACKAGES_URL: ${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+  PACKAGES_USER: ${{ vars.PACKAGES_USER || 'runner_account' }}
+
+jobs:
+  version:
+    runs-on: public-runner
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      nuget: ${{ steps.version.outputs.nuget }}
+      maven: ${{ steps.version.outputs.maven }}
+      npm: ${{ steps.version.outputs.npm }}
+      python: ${{ steps.version.outputs.python }}
+      go: ${{ steps.version.outputs.go }}
+      publish: ${{ steps.version.outputs.publish }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          RELEASE_BRANCH: trunk
+        run: .forgejo/scripts/version.sh
+
+  web:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.npm }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Type-check, lint, test and build
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run check
+
+      # `npm pkg set` rather than `npm version`: it edits the manifests and nothing else, so the
+      # lockfile is not re-resolved. The plugins are pinned to the core built in the same run, and
+      # the registry in each manifest is this Forgejo's, wherever the run happens. Packing rebuilds
+      # each package (prepack), which is what stamps the version into chatbot.js.
+      - name: Stamp and pack
+        run: |
+          set -euo pipefail
+          all="-w @veloquix/chatbot -w @veloquix/chatbot-react -w @veloquix/chatbot-vue -w @veloquix/chatbot-relay"
+          npm pkg set "version=$VERSION" "publishConfig.registry=$PACKAGES_URL/npm/" $all
+          npm pkg set "dependencies.@veloquix/chatbot=$VERSION" -w @veloquix/chatbot-react -w @veloquix/chatbot-vue
+          mkdir -p out/npm out/cdn
+          npm pack $all --pack-destination "$GITHUB_WORKSPACE/out/npm"
+          node scripts/verify-build.mjs
+          cp packages/core/dist/cdn/chatbot.js packages/core/dist/cdn/chatbot.js.map \
+             packages/core/dist/cdn/chatbot.css packages/core/dist/cdn/integrity.json out/cdn/
+          grep -q "\"version\": \"$VERSION\"" out/cdn/integrity.json
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: |
+          set -euo pipefail
+          .forgejo/scripts/sign.sh out/npm
+          .forgejo/scripts/sign.sh out/cdn
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-web-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      # Release builds own the `latest` tag; branch builds go out as `next` so a plain
+      # `npm install` never picks one up. The core is published before the plugins that need it.
+      - name: Publish
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+          NODE_AUTH_TOKEN: ${{ secrets.RUNNER_PAT }}
+          DIST_TAG: ${{ needs.version.outputs.release == 'true' && 'latest' || 'next' }}
+        run: |
+          set -euo pipefail
+          registry="$PACKAGES_URL/npm/"
+          export NPM_CONFIG_USERCONFIG="$(mktemp)"
+          trap 'rm -f -- "$NPM_CONFIG_USERCONFIG"' EXIT
+          {
+            echo "@veloquix:registry=${registry}"
+            echo "//${registry#https://}:_authToken=\${NODE_AUTH_TOKEN}"
+          } > "$NPM_CONFIG_USERCONFIG"
+
+          for package in chatbot chatbot-react chatbot-vue chatbot-relay; do
+            if npm view "@veloquix/${package}@${VERSION}" version >/dev/null 2>&1; then
+              echo "already published: @veloquix/${package}@${VERSION}"
+              continue
+            fi
+            npm publish "out/npm/veloquix-${package}-${VERSION}.tgz" --tag "$DIST_TAG"
+          done
+          .forgejo/scripts/publish-download.sh out/npm chatbot-npm "$VERSION"
+          .forgejo/scripts/publish-download.sh out/cdn chatbot-cdn "$VERSION"
+
+  dotnet:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.nuget }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test
+        working-directory: packages/relay/dotnet
+        run: |
+          set -euo pipefail
+          dotnet restore Veloquix.Chatbot.Relay.slnx
+          dotnet build Veloquix.Chatbot.Relay.slnx -c Release --no-restore -p:Version="$VERSION"
+          dotnet test Veloquix.Chatbot.Relay.slnx -c Release --no-build
+
+      - name: Pack
+        working-directory: packages/relay/dotnet
+        run: |
+          set -euo pipefail
+          dotnet pack src/Veloquix.Chatbot.Relay/Veloquix.Chatbot.Relay.csproj -c Release --no-build \
+            -p:Version="$VERSION" -p:PackageVersion="$VERSION" --output "$GITHUB_WORKSPACE/out"
+
+      # NuGet's own author signature, for consumers that enforce signed packages. It needs a
+      # code-signing certificate, so it only runs once one has been provided.
+      - name: Author-sign the package
+        if: needs.version.outputs.publish == 'true'
+        env:
+          NUGET_SIGNING_CERT: ${{ secrets.NUGET_SIGNING_CERT }}
+          NUGET_SIGNING_CERT_PASSWORD: ${{ secrets.NUGET_SIGNING_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NUGET_SIGNING_CERT" ]; then
+            echo "No NUGET_SIGNING_CERT; the package carries the GPG signature only."
+            exit 0
+          fi
+          cert="$(mktemp --suffix=.pfx)"
+          trap 'rm -f -- "$cert"' EXIT
+          printf '%s' "$NUGET_SIGNING_CERT" | base64 --decode > "$cert"
+          dotnet nuget sign out/*.nupkg --certificate-path "$cert" \
+            --certificate-password "$NUGET_SIGNING_CERT_PASSWORD" \
+            --timestamper http://timestamp.digicert.com --overwrite
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: .forgejo/scripts/sign.sh out
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-relay-dotnet-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      - name: Publish
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+        run: |
+          set -euo pipefail
+          dotnet nuget push out/*.nupkg --source "$PACKAGES_URL/nuget/index.json" \
+            --api-key "$PACKAGES_TOKEN" --skip-duplicate
+          .forgejo/scripts/publish-download.sh out chatbot-relay-dotnet "$VERSION"
+
+  python:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.python }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint, type-check and test
+        working-directory: packages/relay/python
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          .venv/bin/pip install --quiet -e '.[dev]'
+          .venv/bin/ruff check .
+          .venv/bin/ruff format --check .
+          .venv/bin/mypy
+          .venv/bin/pytest
+
+      - name: Build
+        working-directory: packages/relay/python
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^version = \"[^\"]*\"/version = \"${VERSION}\"/" pyproject.toml
+          .venv/bin/python -m build --outdir "$GITHUB_WORKSPACE/out"
+          .venv/bin/twine check "$GITHUB_WORKSPACE"/out/*
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: .forgejo/scripts/sign.sh out
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-relay-python-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      - name: Publish
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+          TWINE_USERNAME: ${{ env.PACKAGES_USER }}
+          TWINE_PASSWORD: ${{ secrets.RUNNER_PAT }}
+          TWINE_NON_INTERACTIVE: "1"
+        run: |
+          set -euo pipefail
+          packages/relay/python/.venv/bin/twine upload --skip-existing --repository-url "$PACKAGES_URL/pypi" out/*.whl out/*.tar.gz
+          .forgejo/scripts/publish-download.sh out chatbot-relay-python "$VERSION"
+
+  go:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Format, vet and test
+        working-directory: packages/relay/go
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needs to be run on:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+          go vet ./...
+          go test -race ./...
+
+      # A Go module is distributed as a zip named for its version; there is nothing to compile.
+      - name: Pack
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          .forgejo/scripts/go-module-zip.py "$VERSION" "out/chatbot-relay-go-$VERSION.zip"
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: .forgejo/scripts/sign.sh out
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-relay-go-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      - name: Publish
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: token ${PACKAGES_TOKEN}" \
+            --upload-file "out/chatbot-relay-go-$VERSION.zip" \
+            "$PACKAGES_URL/go/upload")"
+          case "$status" in
+            201) echo "published $VERSION" ;;
+            409) echo "already published: $VERSION" ;;
+            *) echo "Go module upload failed with HTTP ${status}" >&2; exit 1 ;;
+          esac
+          .forgejo/scripts/publish-download.sh out chatbot-relay-go "$VERSION"
+
+  java:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.maven }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # One Maven run, so the jars that are tested are the jars that are signed, deployed and
+      # offered for download. A publishing build adds the `sign` profile (every file gets a .asc
+      # in the Maven registry) and the deploy goal; any other build stops at verify.
+      - name: Build, test and deploy
+        working-directory: packages/relay/java
+        env:
+          PUBLISH: ${{ needs.version.outputs.publish }}
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH" != "true" ]; then
+            mvn -B -ntp -Drevision="$VERSION" verify
+            exit 0
+          fi
+
+          if [ -z "$SDK_SIGNING_KEY" ]; then
+            echo "SDK_SIGNING_KEY is not set; refusing to publish unsigned artifacts." >&2
+            exit 1
+          fi
+
+          work="$(mktemp -d)"
+          export GNUPGHOME="$work/gnupg"
+          trap 'gpgconf --kill gpg-agent >/dev/null 2>&1 || true; rm -rf -- "$work"' EXIT
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SDK_SIGNING_KEY" | gpg --batch --quiet --import
+
+          cat > "$work/settings.xml" <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>forgejo</id>
+                <configuration>
+                  <httpHeaders>
+                    <property>
+                      <name>Authorization</name>
+                      <value>token ${env.PACKAGES_TOKEN}</value>
+                    </property>
+                  </httpHeaders>
+                </configuration>
+              </server>
+            </servers>
+          </settings>
+          XML
+
+          mvn -B -ntp -s "$work/settings.xml" -Psign -Drevision="$VERSION" \
+            -DaltDeploymentRepository="forgejo::$PACKAGES_URL/maven" deploy
+
+      - name: Collect
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp packages/relay/java/target/chatbot-relay-"$VERSION"*.jar out/
+          cp packages/relay/java/target/.flattened-pom.xml "out/chatbot-relay-$VERSION.pom"
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: .forgejo/scripts/sign.sh out
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-relay-java-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      - name: Publish download
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+        run: .forgejo/scripts/publish-download.sh out chatbot-relay-java "$VERSION"

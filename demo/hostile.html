@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veloquix Chatbot · on a page with loud global styles</title>
+  <!--
+    A page whose stylesheet styles bare elements as aggressively as real ones sometimes do. The widget
+    should look the same here as in the playground: it lives in the page's DOM (so pages can restyle
+    it), and has to hold its own against rules that were never meant for it.
+  -->
+  <style>
+    html { font-size: 62.5%; }
+    body { margin: 0; padding: 40px; background: #fffbe6; color: #b00020; font: italic 2rem/2 "Times New Roman", serif; letter-spacing: 2px; text-align: center; text-transform: uppercase; }
+    * { box-sizing: content-box; }
+    div { margin: 6px; padding: 4px; border: 1px dashed #b00020; }
+    span { display: block; background: #ffe0e0; }
+    button { margin: 12px; padding: 20px 40px; border: 5px solid #000; border-radius: 0; background: #ff0; color: #000; font: bold 3rem Impact, sans-serif; text-transform: uppercase; box-shadow: 8px 8px 0 #000; min-width: 200px; }
+    input { width: 60px; margin: 20px; padding: 20px; border: 6px double #00f; background: #cff; font-size: 3rem; height: 90px; }
+    form { margin: 30px; padding: 30px; background: #fcf; }
+    label { display: block; font-weight: 900; margin-bottom: 30px; color: #060; }
+    a { color: #f0f; font-size: 4rem; text-decoration: line-through; }
+    img, svg { width: 100%; max-width: 100%; border: 4px solid #0a0; }
+    section, header, footer { padding: 60px; background: #333; }
+  </style>
+</head>
+<body>
+  <h1>A loud page</h1>
+  <p>Everything here is styled by element name. The chat should not care.</p>
+  <div id="inline-host"></div>
+  <script type="module">
+    import "../packages/core/src/chatbot.css";
+    import { createChatbot } from "../packages/core/src/index.js";
+    import { createFakeClient } from "../packages/core/src/testing.js";
+
+    const createClient = (connection) =>
+      createFakeClient(connection, {
+        onSend: (text, client) => {
+          client.push({ type: "message", text: `You said "${text}".` });
+          client.push({
+            type: "input",
+            speaker: "bot",
+            expecting: text === "call"
+              ? { type: "PhoneCall", options: [{ value: "+15551234567", label: "+1 (555) 123-4567" }] }
+              : text === "pick"
+                ? { type: "Selection", hint: "Pick one", options: [{ value: "a", label: "One" }, { value: "b", label: "Two" }] }
+                : { type: "FreeText", hint: "Anything else?", options: [] },
+          });
+        },
+      });
+
+    window.chatbot = createChatbot({
+      channelId: "hostile",
+      createClient,
+      persist: false,
+      open: true,
+      title: "Support",
+      greeting: "Hi! How can we help?",
+      launcher: { text: "Chat with us" },
+    });
+  </script>
+</body>
+</html>
