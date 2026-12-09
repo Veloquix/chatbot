@@ -19,20 +19,21 @@
 #   2. builds the package
 #   3. checksums and GPG-signs it (scripts/sign.sh)
 #   4. keeps the result as a workflow artifact
-#   5. on trunk, feature/* and bugfix/* pushes, publishes it twice: to this Forgejo's package
-#      registry for the language (npm, NuGet, PyPI, Go, Maven), and to the generic registry with its
-#      signatures and SHA256SUMS for direct download (scripts/publish-download.sh). The CDN's origin
-#      is filled from the script-tag download; putting the files on the CDN itself is not this
-#      workflow's job.
+#   5. on trunk, feature/* and bugfix/* pushes, publishes it to this Forgejo's package registry
+#      for the language (npm, NuGet, PyPI, Go, Maven)
+#
+# The script-tag files are not a package in any registry's sense, so they are not published as
+# one. They travel as an archive, chatbot-cdn-<version>.tar.gz and .zip, which the release carries.
+# Putting them on the CDN itself is not this workflow's job.
 #
 # When every job has published, a trunk build is cut as a release (scripts/release.sh): a tag, a
-# page under Releases, and all of the run's files attached to it for downloading by hand.
+# page under Releases, and all of the run's files attached to it for downloading by hand, each
+# in the form its ecosystem uses: npm tarballs, a .nupkg, a wheel and sdist, a Go module zip, jars.
 #
 # Pull requests stop after step 4 and never need a secret.
 #
 # Secrets:
-#   RUNNER_PAT              token with package write access for the owning organization, and write
-#                           access to this repository to cut its releases
+#   RUNNER_PAT              token with package write access for the owning organization
 #   SDK_SIGNING_KEY         ASCII-armored GPG private key that signs releases
 #   SDK_SIGNING_PASSPHRASE  its passphrase (omit for a key without one)
 #   NUGET_SIGNING_CERT      optional: base64 of a code-signing certificate (.pfx) to author-sign the .nupkg
@@ -113,22 +114,27 @@ jobs:
           all="-w @veloquix/chatbot -w @veloquix/chatbot-react -w @veloquix/chatbot-vue -w @veloquix/chatbot-relay"
           npm pkg set "version=$VERSION" "publishConfig.registry=$PACKAGES_URL/npm/" $all
           npm pkg set "dependencies.@veloquix/chatbot=$VERSION" -w @veloquix/chatbot-react -w @veloquix/chatbot-vue
-          mkdir -p out/npm out/cdn
-          npm pack $all --pack-destination "$GITHUB_WORKSPACE/out/npm"
+          mkdir -p out
+          npm pack $all --pack-destination "$GITHUB_WORKSPACE/out"
           node scripts/verify-build.mjs
-          cp packages/core/dist/cdn/chatbot.js packages/core/dist/cdn/chatbot.js.map \
-             packages/core/dist/cdn/chatbot.css packages/core/dist/cdn/integrity.json out/cdn/
-          grep -q "\"version\": \"$VERSION\"" out/cdn/integrity.json
+          grep -q "\"version\": \"$VERSION\"" packages/core/dist/cdn/integrity.json
+
+      # The script-tag files, as an archive: a tarball, and a zip for anyone on Windows. Both hold
+      # the same four files, flat, ready to unpack into the folder that serves them.
+      - name: Archive the script-tag files
+        working-directory: packages/core/dist/cdn
+        run: |
+          set -euo pipefail
+          files="chatbot.js chatbot.js.map chatbot.css integrity.json"
+          tar --owner=0 --group=0 --numeric-owner -czf "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.tar.gz" $files
+          zip -q -X "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.zip" $files
 
       - name: Sign and checksum
         env:
           SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
           SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
           REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
-        run: |
-          set -euo pipefail
-          .forgejo/scripts/sign.sh out/npm
-          .forgejo/scripts/sign.sh out/cdn
+        run: .forgejo/scripts/sign.sh out
 
       - uses: forgejo/upload-artifact@v4
         with:
@@ -159,10 +165,9 @@ jobs:
               echo "already published: @veloquix/${package}@${VERSION}"
               continue
             fi
-            npm publish "out/npm/veloquix-${package}-${VERSION}.tgz" --tag "$DIST_TAG"
+            # The leading ./ matters: npm reads a bare out/x.tgz as the GitHub repository out/x.tgz.
+            npm publish "./out/veloquix-${package}-${VERSION}.tgz" --tag "$DIST_TAG"
           done
-          .forgejo/scripts/publish-download.sh out/npm chatbot-npm "$VERSION"
-          .forgejo/scripts/publish-download.sh out/cdn chatbot-cdn "$VERSION"
 
   dotnet:
     needs: version
@@ -228,7 +233,6 @@ jobs:
           set -euo pipefail
           dotnet nuget push out/*.nupkg --source "$PACKAGES_URL/nuget/index.json" \
             --api-key "$PACKAGES_TOKEN" --skip-duplicate
-          .forgejo/scripts/publish-download.sh out chatbot-relay-dotnet "$VERSION"
 
   python:
     needs: version
@@ -289,7 +293,6 @@ jobs:
               packages/relay/python/.venv/bin/twine upload --repository-url "$PACKAGES_URL/pypi" "$file"
             fi
           done
-          .forgejo/scripts/publish-download.sh out chatbot-relay-python "$VERSION"
 
   go:
     needs: version
@@ -347,7 +350,6 @@ jobs:
             409) echo "already published: $VERSION" ;;
             *) echo "Go module upload failed with HTTP ${status}" >&2; exit 1 ;;
           esac
-          .forgejo/scripts/publish-download.sh out chatbot-relay-go "$VERSION"
 
   java:
     needs: version
@@ -426,15 +428,10 @@ jobs:
           path: out
           if-no-files-found: error
 
-      - name: Publish download
-        if: needs.version.outputs.publish == 'true'
-        env:
-          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
-        run: .forgejo/scripts/publish-download.sh out chatbot-relay-java "$VERSION"
-
   # Once every job above has published, a trunk build is cut as a release: a tag, a page under
   # Releases, and every file the run built attached to it for downloading by hand. Branch builds
-  # publish their prerelease packages and stop there.
+  # publish their prerelease packages and stop there. The release is made with the job's own
+  # token, which may write to this repository and nothing else, so no secret is spent on it.
   release:
     needs: [version, web, dotnet, python, go, java]
     if: needs.version.outputs.release == 'true'
@@ -450,7 +447,7 @@ jobs:
 
       - name: Cut the release
         env:
-          RELEASE_TOKEN: ${{ secrets.RUNNER_PAT }}
+          RELEASE_TOKEN: ${{ github.token }}
           SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
           SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
           NPM_VERSION: ${{ needs.version.outputs.npm }}

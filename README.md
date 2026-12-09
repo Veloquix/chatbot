@@ -548,8 +548,9 @@ styles yourself.
         data-channel-id="CHANNEL-ID" …></script>
 ```
 
-**Hosting the files yourself.** They are two static files with nothing to configure. Download them from a
-release ([Releases](#releases)) and serve them from the same folder.
+**Hosting the files yourself.** They are two static files with nothing to configure. Each release
+([Releases](#releases)) carries them as `chatbot-cdn-<version>.tar.gz` and as a `.zip`: unpack either one and
+serve the files from the same folder.
 
 **Content-Security-Policy.** Allow the script's and stylesheet's host in `script-src` and `style-src`, and the
 endpoint in `connect-src`, as both `https://` and `wss://`. A relayed chat also needs your session route's
@@ -640,19 +641,20 @@ go env -w GOPROXY=https://code.veloquix.com/api/packages/Veloquix/go,https://pro
 Java's repository is `https://code.veloquix.com/api/packages/Veloquix/maven`.
 
 Every release also has a page under [Releases](https://code.veloquix.com/Veloquix/chatbot/releases), tagged
-with its version (`v2026.12.8.41`), where all of its files are attached for downloading by hand: the
-packages, the script-tag files, a detached GPG signature beside each one (`.asc`) and a signed list of
-SHA-256 checksums. To check what you downloaded, import the
-[Veloquix release key](https://code.veloquix.com/Veloquix/keys) and run these in the folder with the files:
+with its version (`v2026.12.8.41`), where its files are attached for downloading by hand. Each is in the
+form its ecosystem uses: the npm packages as tarballs (`npm install ./veloquix-chatbot-2026.1208.41.tgz`),
+a `.nupkg`, a Python wheel and sdist, a Go module zip, and Java jars with their `.pom`. The script-tag
+files are not a package, so they come as an archive, `chatbot-cdn-2026.1208.41.tar.gz` or the same
+thing as a `.zip`.
+
+Every file has a detached GPG signature beside it (`.asc`), and `SHA256SUMS` lists them all. To check what
+you downloaded, import the [Veloquix release key](https://code.veloquix.com/Veloquix/keys) and run these in
+the folder with the files:
 
 ```sh
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
-
-The same files are in this site's generic package registry, one folder to a package, under
-`https://code.veloquix.com/api/packages/Veloquix/generic/<package>/<version>/`, where `<package>` is
-`chatbot-cdn` (the script-tag files), `chatbot-npm`, or `chatbot-relay-dotnet`, `-python`, `-go` or `-java`.
 
 ## Working on this repository
 
