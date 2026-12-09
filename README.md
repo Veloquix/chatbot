@@ -639,16 +639,20 @@ go env -w GOPROXY=https://code.veloquix.com/api/packages/Veloquix/go,https://pro
 
 Java's repository is `https://code.veloquix.com/api/packages/Veloquix/maven`.
 
-Every released file is also there for direct download, with a detached GPG signature and a signed list of
-SHA-256 checksums, under
-`https://code.veloquix.com/api/packages/Veloquix/generic/<package>/<version>/`, where `<package>` is
-`chatbot-cdn` (the script-tag files), `chatbot-npm`, or `chatbot-relay-dotnet`, `-python`, `-go` or `-java`.
-To check what you downloaded:
+Every release also has a page under [Releases](https://code.veloquix.com/Veloquix/chatbot/releases), tagged
+with its version (`v2026.12.8.41`), where all of its files are attached for downloading by hand: the
+packages, the script-tag files, a detached GPG signature beside each one (`.asc`) and a signed list of
+SHA-256 checksums. To check what you downloaded, import the
+[Veloquix release key](https://code.veloquix.com/Veloquix/keys) and run these in the folder with the files:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+The same files are in this site's generic package registry, one folder to a package, under
+`https://code.veloquix.com/api/packages/Veloquix/generic/<package>/<version>/`, where `<package>` is
+`chatbot-cdn` (the script-tag files), `chatbot-npm`, or `chatbot-relay-dotnet`, `-python`, `-go` or `-java`.
 
 ## Working on this repository
 
@@ -673,7 +677,7 @@ to survive.
 | [`packages/vue`](packages/vue) | `@veloquix/chatbot-vue`: a plugin, a component and a composable over the core |
 | [`packages/relay`](packages/relay) | The relay, once per language: `node`, `python`, `go`, `dotnet`, `java` |
 | [`spec/relay.json`](spec/relay.json) | What a relay does, as cases. Every relay's tests run them, and the widget's tests hold its half of the contract to the same file |
-| [`.forgejo`](.forgejo) | The build: check, pack, sign, publish |
+| [`.forgejo`](.forgejo) | The build: check, pack, sign, publish, release |
 
 The relays outside Node are tested with their own tools, from their own folders:
 
