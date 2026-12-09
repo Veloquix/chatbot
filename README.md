@@ -27,7 +27,7 @@ widget asks for: the **channel id**, the **endpoint** for your region, and, for 
 ### A script tag
 
 ```html
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-channel-id="CHANNEL-ID"
         data-browser-token="wcp_…"
         data-endpoint="https://omni-ingress.live.veloquix.com"
@@ -158,7 +158,7 @@ decides who is asking, and opens the session with Veloquix in that person's name
 ```
 
 ```html
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-channel-id="CHANNEL-ID"
         data-session-url="/chat/sessions"></script>
 ```
@@ -282,7 +282,7 @@ covers elements that appear later, so it works with pages that render after the 
 ```html
 <a href="#" class="open-chat">Talk to us</a>
 
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-channel-id="CHANNEL-ID" data-browser-token="wcp_…" data-endpoint="https://…"
         data-launcher="false"
         data-trigger=".open-chat"></script>
@@ -495,7 +495,7 @@ Any option that is plain data is a `data-*` attribute: strings as they are, bool
 configuration as one JSON object, and single attributes win over it:
 
 ```html
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-config='{
           "channelId": "CHANNEL-ID",
           "browserToken": "wcp_…",
@@ -512,7 +512,7 @@ configuration as one JSON object, and single attributes win over it:
 A tag without `data-channel-id` or `data-config` loads the script and waits for you:
 
 ```html
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js"></script>
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js"></script>
 <script>
   VeloquixChatbot.init({ channelId: "CHANNEL-ID", browserToken: "wcp_…", endpoint: "https://…" });
 
@@ -537,13 +537,13 @@ instead; point `data-css` at a different file to load that one; or set `data-css
 styles yourself.
 
 **Pinning a version.** `latest/` follows releases. Each release also has its own folder that never changes,
-`chatbot/<version>/chatbot.js`. Pin to one with Subresource Integrity, using the hashes in that release's
+`libraries/chatbot/<version>/chatbot.js`. Pin to one with Subresource Integrity, using the hashes in that release's
 `integrity.json`, and link the stylesheet yourself so it is covered too:
 
 ```html
-<link rel="stylesheet" href="https://cdn.veloquix.com/chatbot/2026.1208.41/chatbot.css"
+<link rel="stylesheet" href="https://cdn.veloquix.com/libraries/chatbot/2026.1208.41/chatbot.css"
       integrity="sha384-…" crossorigin="anonymous">
-<script src="https://cdn.veloquix.com/chatbot/2026.1208.41/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/2026.1208.41/chatbot.js" async
         integrity="sha384-…" crossorigin="anonymous"
         data-channel-id="CHANNEL-ID" …></script>
 ```

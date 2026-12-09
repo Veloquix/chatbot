@@ -57,7 +57,7 @@ against. `text` rewords or translates what the widget says for itself.
 The package carries the script-tag build, which is also what Veloquix's CDN serves:
 
 ```html
-<script src="https://cdn.veloquix.com/chatbot/latest/chatbot.js" async
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-channel-id="CHANNEL-ID"
         data-browser-token="wcp_…"
         data-endpoint="https://omni-ingress.live.veloquix.com"></script>
