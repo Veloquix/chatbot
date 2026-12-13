@@ -12,14 +12,13 @@ Vue app as a component.
 | Something else with a build step | [`@veloquix/chatbot`](packages/core) | `createChatbot()`, `ChatController` |
 | A server that signs your users in | [a relay](#relayed-your-signed-in-users) | Node, Python, Go, .NET, Java |
 
-The first four are the same widget and take the same options. It looks like your site rather than ours:
-[colours and sizes are a small JSON object](#the-theme), every one of them is also
-[a CSS custom property](#your-own-css), and the widget's markup is in your page's own DOM, so your stylesheet
-can reach all of it. It can open from its own floating button or from [anything of yours](#how-it-opens).
+The first four are the same widget and take the same options. You can style the component to match, either by using the available
+[theme customization](#the-theme). or by customizing the
+[CSS properties](#your-own-css). It can open from its own floating button, but you can also [customize that](#how-it-opens).
 
 ## Quick start
 
-You need a chat channel, which you create in the Veloquix portal. The portal shows the three things the
+You need a chat channel, which you create in the [Veloquix portal](https://portal.veloquix.com). The portal shows the three things the
 widget asks for: the **channel id**, the **endpoint** for your region, and, for a channel of the
 *Browser embed* kind, its **browser token** (`wcp_…`). The examples below are for that kind of channel;
 [signed-in users](#relayed-your-signed-in-users) take one more step.
@@ -123,17 +122,7 @@ chatbot.open();
 
 ## Connecting: anonymous or relayed
 
-A chat channel is one of two kinds, chosen when you create it. The widget follows from which options you
-give it.
-
-| | Anonymous | Relayed |
-| --- | --- | --- |
-| Visitors | Anyone on your site; not identified | People your site has signed in |
-| Channel kind in the portal | Browser embed | Backend only |
-| The widget is given | `browserToken` and `endpoint` | `sessionUrl` |
-| Who opens the chat | The widget, straight with Veloquix | **Your server**, for the person it has signed in |
-| What Veloquix checks | The page's origin, against the channel's allowed origins | Your server's application token |
-| What the bot and your agents see | An anonymous visitor | A verified identity: id, name, email, and anything else you send |
+We have two ways to implement a chat control, which basically comes down to how much you know about the user. If this is an anonymous chat, you can use the "Browser embed" option, which does not require any change to your web backend and sends traffic straight to our servers. If you know the user and you want to provide information about them to your BotRunner app, then you can use "Relay". An example of relaying chats is  available in [botrunner-examples]('./botrunner-examples`)'.
 
 Either way the conversation itself runs over one WebSocket from the visitor's browser to Veloquix.
 
