@@ -17,7 +17,7 @@ public class ChatRelayOptions
     /// <summary>Where application tokens come from unless <see cref="Authority"/> says otherwise.</summary>
     public const string DefaultAuthority = "https://auth.veloquix.com";
 
-    /// <summary>The Veloquix chat endpoint for your region, shown with the channel in the portal.</summary>
+    /// <summary>The Veloquix chat endpoint for your deployment.</summary>
     public string Endpoint { get; set; }
 
     /// <summary>The chat channel's id.</summary>
@@ -127,7 +127,7 @@ public class ChatRelay
     {
         if (options == null) throw new ArgumentNullException(nameof(options));
         if (string.IsNullOrEmpty(options.Endpoint))
-            throw new ChatRelayException("Endpoint is required: the Veloquix chat endpoint shown with the channel in the portal.");
+            throw new ChatRelayException("Endpoint is required: the Veloquix chat endpoint for your deployment.");
         if (!Guid.IsMatch(options.ChannelId ?? string.Empty))
             throw new ChatRelayException($"ChannelId \"{options.ChannelId}\" is not a channel id.");
         if (options.TokenProvider == null && (string.IsNullOrEmpty(options.ClientId) || string.IsNullOrEmpty(options.ClientSecret)))
@@ -188,7 +188,7 @@ public class ChatRelay
                 // Gone, or someone else's: either way this person has no such chat, and the widget starts another.
                 if (picksUp) return new RelayAnswer(404, "{}");
                 throw status == 404
-                    ? new ChatRelayException("No backend chat channel with this id was found (404). Check ChannelId and Endpoint, and that the channel's kind is Backend only.", 404)
+                    ? new ChatRelayException("No Relay channel with this ID was found (404). Check ChannelId and Endpoint and confirm the channel uses Relay.", 404)
                     : new ChatRelayException($"Veloquix refused to open a chat on this channel (403): {Clip(text)}", 403);
             case 401:
                 throw new ChatRelayException("Veloquix refused the application's token (401). Check the client id and secret, and that the application belongs to the channel's account.", 401);

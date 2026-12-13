@@ -51,7 +51,7 @@ var guid = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 // Options configures a [Relay].
 type Options struct {
-	// Endpoint is the Veloquix chat endpoint for your region, shown with the channel in the portal.
+	// Endpoint is the Veloquix chat endpoint for your deployment.
 	Endpoint string
 	// ChannelID is the chat channel's id.
 	ChannelID string
@@ -128,7 +128,7 @@ type Relay struct {
 // New returns a relay, or an [*Error] saying what the options are missing.
 func New(options Options) (*Relay, error) {
 	if options.Endpoint == "" {
-		return nil, &Error{Message: "Endpoint is required: the Veloquix chat endpoint shown with the channel in the portal."}
+		return nil, &Error{Message: "Endpoint is required: the Veloquix chat endpoint for your deployment."}
 	}
 	if !guid.MatchString(options.ChannelID) {
 		return nil, &Error{Message: fmt.Sprintf("ChannelID %q is not a channel id.", options.ChannelID)}
@@ -215,7 +215,7 @@ func (r *Relay) OpenSession(ctx context.Context, instanceID string, user User) (
 			return answer(http.StatusNotFound, map[string]any{}), nil
 		}
 		if status == http.StatusNotFound {
-			return Answer{}, &Error{Status: status, Message: "No backend chat channel with this id was found (404). Check ChannelID and Endpoint, and that the channel's kind is Backend only."}
+			return Answer{}, &Error{Status: status, Message: "No Relay channel with this ID was found (404). Check ChannelID and Endpoint and confirm the channel uses Relay."}
 		}
 		return Answer{}, &Error{Status: status, Message: "Veloquix refused to open a chat on this channel (403): " + clip(text)}
 	case http.StatusUnauthorized:

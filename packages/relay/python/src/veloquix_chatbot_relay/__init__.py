@@ -110,7 +110,7 @@ class ChatRelay:
     Make one and keep it: it holds the application's token between calls, and is safe to share
     between threads.
 
-    :param endpoint: the Veloquix chat endpoint for your region, shown with the channel in the portal.
+    :param endpoint: the Veloquix chat endpoint for your deployment.
     :param channel_id: the chat channel's id.
     :param client_id: your application's client id, from the portal.
     :param client_secret: your application's client secret. Keep it in your server's secret store.
@@ -135,7 +135,7 @@ class ChatRelay:
     ) -> None:
         if not endpoint:
             raise ChatRelayError(
-                "endpoint is required: the Veloquix chat endpoint shown with the channel in the portal."
+                "endpoint is required: the Veloquix chat endpoint for your deployment."
             )
         if not _GUID.match(channel_id or ""):
             raise ChatRelayError(f'channel_id "{channel_id}" is not a channel id.')
@@ -196,8 +196,8 @@ class ChatRelay:
                 return _answer(404, {})
             if status == 404:
                 raise ChatRelayError(
-                    "No backend chat channel with this id was found (404). Check channel_id and endpoint, "
-                    "and that the channel's kind is Backend only.",
+                    "No Relay channel with this ID was found (404). Check channel_id and endpoint, "
+                    "and confirm the channel uses Relay.",
                     404,
                 )
             raise ChatRelayError(f"Veloquix refused to open a chat on this channel (403): {_clip(text)}", 403)

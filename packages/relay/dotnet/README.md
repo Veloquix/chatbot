@@ -1,48 +1,48 @@
 # Veloquix.Chatbot.Relay
 
-The server side of a relayed Veloquix chat, for .NET.
-
-When the [chat widget](https://code.veloquix.com/Veloquix/chatbot#readme) is given a `sessionUrl`, it asks
-*your* server for a session instead of asking Veloquix. Your route decides who is signed in; this package
-opens the session with Veloquix in that person's name and hands you the answer to send back. No Veloquix
-credential reaches the browser, and the bot and your agents see the person as verified.
+Open Veloquix chat sessions for signed-in users from your .NET server.
 
 ## Install
 
 ```sh
-dotnet nuget add source https://code.veloquix.com/api/packages/Veloquix/nuget/index.json --name veloquix   # once
+dotnet nuget add source https://code.veloquix.com/api/packages/Veloquix/nuget/index.json --name veloquix
 dotnet add package Veloquix.Chatbot.Relay
 ```
 
-.NET 10 or later. No dependencies.
+Requires .NET 10 or later.
 
-## Use
+## Add the session route
 
-With ASP.NET Core:
+Get the Relay channel ID and your BotRunner application's client ID and secret from the portal. Configure the relay with your Veloquix chat endpoint, such as `https://omni-ingress.live.veloquix.com`. Store the client secret in user secrets or your server's secret store.
+
+This ASP.NET Core example assumes your app has configured authentication. The user ID claim must contain a stable ID for the signed-in user.
 
 ```csharp
 using System.Security.Claims;
+using System.Threading;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Veloquix.Chatbot.Relay;
 
 var builder = WebApplication.CreateBuilder(args);
-// …your authentication and authorization…
+// Configure your app's authentication and authorization here.
 builder.Services.AddSingleton(new ChatRelay(new ChatRelayOptions
 {
-    Endpoint = builder.Configuration["Veloquix:Endpoint"],          // the chat endpoint, from the portal
+    Endpoint = builder.Configuration["Veloquix:Endpoint"],
     ChannelId = builder.Configuration["Veloquix:ChannelId"],
-    ClientId = builder.Configuration["Veloquix:ClientId"],          // your application's credentials, from the portal
+    ClientId = builder.Configuration["Veloquix:ClientId"],
     ClientSecret = builder.Configuration["Veloquix:ClientSecret"],
 }));
 
 var app = builder.Build();
 
-app.MapPost("/chat/sessions", async (SessionRequest asked, ClaimsPrincipal user, ChatRelay relay, CancellationToken stop) =>
+app.MapPost("/chat/sessions", async (
+    SessionRequest request, ClaimsPrincipal user, ChatRelay relay, CancellationToken stop) =>
 {
-    var answer = await relay.OpenSessionAsync(asked.InstanceId, new ChatUser
+    var answer = await relay.OpenSessionAsync(request.InstanceId, new ChatUser
     {
         Id = user.FindFirstValue(ClaimTypes.NameIdentifier),
-        Name = user.Identity?.Name,
-        Email = user.FindFirstValue(ClaimTypes.Email),
     }, stop);
     return Results.Content(answer.Body, answer.ContentType, statusCode: answer.Status);
 }).RequireAuthorization();
@@ -52,54 +52,8 @@ app.Run();
 record SessionRequest(string InstanceId);
 ```
 
-Then point the widget at the route: `sessionUrl: "/chat/sessions"`. Register one relay as a singleton; it
-holds the application's token between requests. Keep the client secret in user secrets or your secret
-store, not in `appsettings.json`. Pass your own `HttpClient` as the second constructor argument to use one
-from `IHttpClientFactory`.
+Set the widget's `sessionUrl` to `/chat/sessions`. The widget connects to the hub URL in the reply for chat messages.
 
-## What comes back
+See the [Relay setup guide](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Relay.md) for route security, identity fields, and reply handling. See [`ChatRelayOptions`](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/packages/relay/dotnet/src/Veloquix.Chatbot.Relay/ChatRelay.cs) for advanced settings.
 
-`OpenSessionAsync(instanceId, user)` takes the `instanceId` the widget sent (`null` to start a chat, or the
-id of one to pick back up) and returns a `RelayAnswer` to pass on as it is:
-
-| `Status` | |
-| --- | --- |
-| `200` | The session. The widget connects to it. |
-| `400` | The chat has ended; the body says why, and the widget shows it. |
-| `404` | The chat is gone, or was never this person's. The widget starts another. |
-
-When the fault is on your side (the credentials are refused, the channel isn't yours or isn't a
-*Backend only* channel) or Veloquix can't be reached, it throws `ChatRelayException` instead. That is not
-for the visitor: let it become a 500, where the widget says the chat is unavailable, and read the message
-in your logs. `Status` on the exception is what Veloquix answered with, when it answered.
-
-## Who the chat is for
-
-| | |
-| --- | --- |
-| `Id` | Required. A stable id for the person in your own system, up to 200 characters. |
-| `Name`, `Email`, `Phone`, `Locale` | Optional. |
-| `Attributes` | Optional: up to 32 more things the bot or an agent should know. |
-
-Veloquix ties the person to the chat: asking for the same chat as someone else gets a 404, so one visitor
-can't pick up another's conversation.
-
-## Options
-
-| | | |
-| --- | --- | --- |
-| `Endpoint` | required | The Veloquix chat endpoint for your region |
-| `ChannelId` | required | The chat channel |
-| `ClientId`, `ClientSecret` | required | Your application's credentials |
-| `Authority` | `https://auth.veloquix.com` | Where application tokens come from |
-| `TokenProvider` | | Instead of the credentials: your own function returning an application token |
-
-## Securing the route
-
-The route acts for a signed-in user, so protect it like any other that does: the widget sends your cookies
-with the request, so use `SameSite` cookies or antiforgery (the widget's `prepareRequest` option adds the
-header).
-
-## License
-
-MIT.
+[MIT license](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/LICENSE)

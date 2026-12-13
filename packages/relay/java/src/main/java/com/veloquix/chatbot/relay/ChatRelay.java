@@ -64,7 +64,7 @@ public final class ChatRelay {
     private ChatRelay(Builder builder) {
         if (builder.endpoint == null || builder.endpoint.isEmpty()) {
             throw new ChatRelayException(
-                    "endpoint is required: the Veloquix chat endpoint shown with the channel in the portal.");
+                    "endpoint is required: the Veloquix chat endpoint for your deployment.");
         }
         if (builder.channelId == null || !GUID.matcher(builder.channelId).matches()) {
             throw new ChatRelayException("channelId \"" + builder.channelId + "\" is not a channel id.");
@@ -152,8 +152,8 @@ public final class ChatRelay {
                 }
                 throw status == 404
                         ? new ChatRelayException(
-                                "No backend chat channel with this id was found (404). Check channelId and endpoint, "
-                                        + "and that the channel's kind is Backend only.",
+                                "No Relay channel with this ID was found (404). Check channelId and endpoint, "
+                                        + "and confirm the channel uses Relay.",
                                 404)
                         : new ChatRelayException("Veloquix refused to open a chat on this channel (403): " + clip(text), 403);
             }
@@ -294,7 +294,7 @@ public final class ChatRelay {
         private Builder() {}
 
         /**
-         * The Veloquix chat endpoint for your region, shown with the channel in the portal.
+         * The Veloquix chat endpoint for your deployment.
          *
          * @param endpoint the endpoint's address
          * @return this builder

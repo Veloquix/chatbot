@@ -78,7 +78,7 @@ const defaultIdleWarningMinutes = 2;
 const minute = 60_000;
 const defaultHubPath = "/v1/webchat/hub";
 
-/** Which way in the options describe: a browser token means anonymous, anything else relayed. */
+/** A browser token selects Browser embed. Otherwise the client uses Relay. */
 export function connectionMode(options: ChatConnectionOptions): ChatConnectionMode {
   return options.browserToken ? "anonymous" : "relayed";
 }
@@ -90,15 +90,15 @@ export function connectionProblem(options: ChatConnectionOptions): string | unde
   }
   if (options.browserToken) {
     if (options.browserToken.startsWith("wcb_")) {
-      return "browserToken holds a backend token (wcb_…). Backend tokens are secrets and must never reach a browser: use the channel's browser token (wcp_…), or a relayed chat (sessionUrl).";
+      return "browserToken holds a backend token (wcb_…). Use the channel's browser token (wcp_…) for Browser embed, or set sessionUrl for Relay.";
     }
     if (!options.endpoint) {
-      return "endpoint is required with browserToken: the Veloquix chat endpoint shown with the channel in the portal.";
+      return "endpoint is required with browserToken. Use the Veloquix chat endpoint for your channel.";
     }
     return undefined;
   }
   if (!options.sessionUrl && !options.openSession) {
-    return "Give browserToken and endpoint for an anonymous chat, or sessionUrl for a relayed one.";
+    return "Set browserToken and endpoint for Browser embed, or sessionUrl (or openSession) for Relay.";
   }
   return undefined;
 }

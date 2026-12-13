@@ -24,16 +24,16 @@
     <h1>The script tag</h1>
     <p>
       Loads the built <code>chatbot.js</code> the way a customer's page does, against a real channel. Fill in the
-      channel and either a browser token (anonymous) or a session route (relayed). The settings live in the
-      address, so a filled-in link can be passed around. <span id="version"></span>
+      channel ID and either a browser token and endpoint for Browser embed or a session route for Relay.
+      <span id="version"></span>
     </p>
 
     <form method="get" action="">
       <div class="grid">
         <label>Channel id <input name="channelId" required autocomplete="off"></label>
-        <label>Endpoint <input name="endpoint" type="url" placeholder="https://…"></label>
-        <label>Browser token (anonymous) <input name="browserToken" placeholder="wcp_…" autocomplete="off"></label>
-        <label>Session route (relayed) <input name="sessionUrl" placeholder="https://www.example.com/chat/sessions"></label>
+        <label>Endpoint (Browser embed) <input name="endpoint" type="url" placeholder="https://…"></label>
+        <label>Browser token (Browser embed) <input name="browserToken" placeholder="wcp_…" autocomplete="off"></label>
+        <label>Session route (Relay) <input name="sessionUrl" placeholder="https://www.example.com/chat/sessions"></label>
         <label>Title <input name="title" placeholder="Chat"></label>
         <label>Greeting <input name="greeting"></label>
         <label>Accent <input name="accent" placeholder="#275dad"></label>

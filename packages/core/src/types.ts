@@ -97,25 +97,24 @@ export type ChatPrepareRequest = (url: string, init: RequestInit) => ChatPrepare
 /**
  * How to reach a chat channel. There are two ways in, chosen by which fields are set:
  *
- * - **Anonymous**: `browserToken` and `endpoint`. The widget asks Veloquix for a session itself; Veloquix
- *   checks the page's origin against the channel's allowed origins. Visitors are not identified.
- * - **Relayed**: `sessionUrl` (or `openSession`). The widget asks *your* server for a session; your server
- *   knows who is signed in and opens the session with Veloquix on their behalf. No Veloquix credential ever
- *   reaches the browser.
+ * - **Browser embed**: `browserToken` and `endpoint`. Veloquix checks the page's origin and opens an
+ *   anonymous session.
+ * - **Relay**: `sessionUrl` (or `openSession`). Your server opens the session for a signed-in user and returns
+ *   the ticket. The widget connects to the Veloquix WebSocket at the returned `hubUrl`.
  */
 export type ChatConnectionOptions = {
   /** The chat channel's id. */
   channelId: string;
-  /** Anonymous chats: the channel's browser token (`wcp_…`). Safe to publish; it only works from the allowed origins. */
+  /** Browser embed: the channel's public browser token (`wcp_…`), scoped to the allowed origins. */
   browserToken?: string;
   /**
-   * The Veloquix chat endpoint for your region, shown with the channel in the portal. Required for anonymous
-   * chats. For relayed chats it is only needed when your session route answers without a `hubUrl`.
+   * The Veloquix chat endpoint for your region. Required for Browser embed. Relay packages return `hubUrl`
+   * instead. Custom session routes that return a relative `hubPath` can still use this endpoint as its base.
    */
   endpoint?: string;
-  /** Relayed chats: your own server's session route. */
+  /** Relay: your own server's session route. */
   sessionUrl?: string;
-  /** Relayed chats, instead of `sessionUrl`: your own code that gets a session (for example through your API client). */
+  /** Relay: get a session through your own API client in place of `sessionUrl`. */
   openSession?: (instanceId: string | undefined) => Promise<ChatSessionTicket>;
   /** Fetch credentials mode for `sessionUrl`. Default `"include"`, so your cookie reaches your server. */
   credentials?: RequestCredentials;

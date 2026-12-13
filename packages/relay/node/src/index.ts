@@ -27,7 +27,7 @@ export type ChatUser = {
 };
 
 export type ChatRelayOptions = {
-  /** The Veloquix chat endpoint for your region, shown with the channel in the portal. */
+  /** The Veloquix chat endpoint for your deployment. */
   endpoint: string;
   /** The chat channel's id. */
   channelId: string;
@@ -84,7 +84,7 @@ export class ChatRelay {
 
   constructor(private readonly options: ChatRelayOptions) {
     if (!options?.endpoint) {
-      throw new ChatRelayError("endpoint is required: the Veloquix chat endpoint shown with the channel in the portal.");
+      throw new ChatRelayError("endpoint is required: the Veloquix chat endpoint for your deployment.");
     }
     if (!guid.test(options.channelId ?? "")) {
       throw new ChatRelayError(`channelId "${options.channelId}" is not a channel id.`);
@@ -147,7 +147,7 @@ export class ChatRelay {
           return answer(404, {});
         }
         throw response.status === 404
-          ? new ChatRelayError("No backend chat channel with this id was found (404). Check channelId and endpoint, and that the channel's kind is Backend only.", 404)
+          ? new ChatRelayError("No Relay channel with this ID was found (404). Check channelId and endpoint and confirm the channel uses Relay.", 404)
           : new ChatRelayError(`Veloquix refused to open a chat on this channel (403): ${clip(text)}`, 403);
       case 401:
         throw new ChatRelayError("Veloquix refused the application's token (401). Check the client id and secret, and that the application belongs to the channel's account.", 401);
