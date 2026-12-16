@@ -45,7 +45,7 @@
     "./dist/cdn/*.js"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && node ../../scripts/stamp.mjs",
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build"
   },

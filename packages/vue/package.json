@@ -43,7 +43,7 @@
     "*.css"
   ],
   "scripts": {
-    "build": "node ../../scripts/build-plugin.mjs",
+    "build": "node ../../scripts/build-plugin.mjs && node ../../scripts/stamp.mjs",
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build"
   },
