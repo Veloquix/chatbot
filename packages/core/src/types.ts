@@ -1,3 +1,4 @@
+import type { ChatStorage } from "./storage.js";
 /** What the bot is waiting for. The widget picks the input (or buttons) to match. */
 export type ChatInputType =
   | "None"
@@ -94,11 +95,24 @@ export type ChatPreparedRequest = RequestInit & { url?: string };
 
 export type ChatPrepareRequest = (url: string, init: RequestInit) => ChatPreparedRequest | Promise<ChatPreparedRequest>;
 
+/** What a fresh visitor pass is asked for with. */
+export type ChatPassRequest = {
+  channelId: string;
+  /** Veloquix's visitor check page for this channel and this page's origin. */
+  url: string;
+  /** The only origin a pass may arrive from. */
+  expectedOrigin: string;
+};
+
+/** Gets a visitor pass: shows the check page somewhere and resolves with the token it posts back. */
+export type ChatRequestPass = (request: ChatPassRequest) => Promise<string>;
+
 /**
  * How to reach a chat channel. There are two ways in, chosen by which fields are set:
  *
  * - **Public**: `endpoint`. Veloquix checks the page's origin against the channel's allowed origins and
- *   opens an anonymous session.
+ *   opens an anonymous session. When the channel checks its visitors, a new visitor is shown a short browser
+ *   check first and keeps the pass it earns.
  * - **Relay**: `sessionUrl` (or `openSession`). Your server opens the session for a signed-in user and returns
  *   the ticket. The widget connects to the Veloquix WebSocket at the returned `hubUrl`.
  *
@@ -127,6 +141,18 @@ export type ChatConnectionOptions = {
   prepareRequest?: ChatPrepareRequest;
   /** A fetch implementation to use instead of the global one. */
   fetch?: typeof globalThis.fetch;
+  /**
+   * Public channels that check their visitors: where the visitor pass is kept between chats. Default: the
+   * page's localStorage when there is one. Without storage a pass is asked for each time.
+   */
+  passStorage?: ChatStorage;
+  /**
+   * Public channels that check their visitors: gets a fresh visitor pass when Veloquix asks for one (a new
+   * visitor, or a pass it no longer accepts). Default: `requestPassInBrowser`, which shows the check in a
+   * frame over the page, or in a tab on browsers that would not keep its cookie in a frame. Supply your own
+   * to place the frame inside your chat window, or where there is no DOM.
+   */
+  requestPass?: ChatRequestPass;
   /** Sent with every message, for the bot and for agents to see. */
   metadata?: Record<string, string>;
   /**

@@ -387,6 +387,8 @@ function controllerOptions(options: ChatbotOptions): ChatControllerOptions {
     credentials: options.credentials,
     prepareRequest: options.prepareRequest,
     fetch: options.fetch,
+    passStorage: options.passStorage,
+    requestPass: options.requestPass,
     metadata: options.metadata,
     idleTimeoutMinutes: options.idleTimeoutMinutes,
     idleWarningMinutes: options.idleWarningMinutes,

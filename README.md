@@ -14,7 +14,7 @@ A public channel needs three things: the channel ID, the Veloquix chat endpoint,
         data-endpoint="https://omni-ingress.live.veloquix.com"></script>
 ```
 
-The script loads its stylesheet and adds a chat button. The browser connects directly to Veloquix, which checks the page's origin against the allowed origins. There is no token to add. This widget supports public channels with the portal's visitor check turned off. See [widget configuration](Widget.md#public-channels-and-visitor-checks).
+The script loads its stylesheet and adds a chat button. The browser connects directly to Veloquix, which checks the page's origin against the allowed origins. There is no token to add. When the channel checks its visitors, a new visitor sees a short browser check the first time they open the chat. See [widget configuration](Widget.md#public-channels-and-visitor-checks).
 
 ## Relay
 

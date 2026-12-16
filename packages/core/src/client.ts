@@ -6,11 +6,13 @@ import {
   type HubConnection,
 } from "@microsoft/signalr";
 
+import { browserStorage, clearPass, loadPass, savePass } from "./storage.js";
 import type {
   ChatConnectionMode,
   ChatConnectionOptions,
   ChatConnectionStatus,
   ChatFrame,
+  ChatPassRequest,
   ChatSession,
   ChatSessionTicket,
 } from "./types.js";
@@ -23,6 +25,8 @@ export class ChatSessionError extends Error {
     readonly reason?: string,
     /** Whatever else the route answered, for whoever is setting the widget up. Never shown to visitors. */
     readonly detail?: string,
+    /** Veloquix wanted a fresh visitor pass, and getting one did not settle it. */
+    readonly passRequired: boolean = false,
   ) {
     super(reason ?? `The chat session request failed (${status}).`);
     this.name = "ChatSessionError";
@@ -326,11 +330,25 @@ export async function openSession(options: ChatConnectionOptions, instanceId: st
   }
 
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const { url, init } = await sessionRequest(options, instanceId);
-  const response = await fetchImpl(url, init);
-  if (!response.ok) {
-    const { reason, detail } = await refusal(response);
-    throw new ChatSessionError(response.status, reason, detail);
+  const anonymous = connectionMode(options) === "anonymous";
+  const passStorage = anonymous ? (options.passStorage ?? browserStorage()) : undefined;
+  let pass = anonymous ? loadPass(passStorage, options.channelId) : undefined;
+  let response: Response;
+  for (let attempt = 0; ; attempt++) {
+    const { url, init } = await sessionRequest(options, instanceId, pass);
+    response = await fetchImpl(url, init);
+    if (response.ok) {
+      break;
+    }
+    const { reason, detail, passRequired } = await refusal(response);
+    if (anonymous && passRequired && attempt === 0) {
+      // Whatever pass was held is no use (none, forgotten, or taken away): get a fresh one and ask once more.
+      clearPass(passStorage, options.channelId);
+      pass = await (options.requestPass ?? requestPassInBrowser)(passRequestFor(options.channelId, options.endpoint ?? ""));
+      savePass(passStorage, options.channelId, pass);
+      continue;
+    }
+    throw new ChatSessionError(response.status, reason, detail, passRequired);
   }
   return toSession(options, (await response.json()) as Partial<ChatSessionTicket> | null);
 }
@@ -350,9 +368,13 @@ function toSession(options: ChatConnectionOptions, ticket: Partial<ChatSessionTi
 async function sessionRequest(
   options: ChatConnectionOptions,
   instanceId: string | undefined,
+  pass?: string,
 ): Promise<{ url: string; init: RequestInit }> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
   if (connectionMode(options) === "anonymous") {
+    if (pass) {
+      headers["X-WebChat-Visitor"] = pass;
+    }
     if (options.browserToken) {
       // Deprecated: Veloquix ignores it. Sent only so embeds that still carry one behave as before.
       headers["X-WebChat-Token"] = options.browserToken;
@@ -386,8 +408,94 @@ async function sessionRequest(
   return { url, init };
 }
 
-/** What a refusing route said: `reason` when it is the service's own words for the person, `detail` otherwise. */
-async function refusal(response: Response): Promise<{ reason?: string; detail?: string }> {
+function passRequestFor(channelId: string, endpoint: string): ChatPassRequest {
+  const origin = globalThis.location?.origin ?? "";
+  return {
+    channelId,
+    url: `${trimSlashes(endpoint)}/v1/webchat/${encodeURIComponent(channelId)}/pass?origin=${encodeURIComponent(origin)}`,
+    expectedOrigin: new URL(endpoint).origin,
+  };
+}
+
+/**
+ * True where the visitor check has to open in a tab. The check keeps a cookie for one hop, and a frame on
+ * someone else's site only gets to keep one in Chrome, Firefox and Safari 26.2 or later. Safari says its
+ * version; every other browser on an iPhone or iPad is the same engine and does not, so those take the tab too.
+ */
+export function passNeedsTab(userAgent: string): boolean {
+  const appleDevice = /\b(iPhone|iPad|iPod)\b/.test(userAgent);
+  if (!appleDevice && /\b(Chrome|Chromium|Edg|Firefox|OPR)\//.test(userAgent)) {
+    return false;
+  }
+  const safari = /\bVersion\/(\d+)(?:\.(\d+))?.*\bSafari\//.exec(userAgent);
+  if (safari) {
+    const major = Number(safari[1]);
+    const minor = Number(safari[2] ?? 0);
+    return major < 26 || (major === 26 && minor < 2);
+  }
+  return appleDevice;
+}
+
+const passWaitMs = 120_000;
+
+/**
+ * The default `requestPass`: shows the visitor check in a frame pinned to the corner of the page (or in a
+ * tab, see `passNeedsTab`) and waits for the pass it posts back. It runs from the click that opens the chat:
+ * a browser only lets a tab open from a person's own action.
+ */
+export function requestPassInBrowser(request: ChatPassRequest): Promise<string> {
+  const view = globalThis.window;
+  const page = globalThis.document;
+  if (!view || !page) {
+    return Promise.reject(new Error("This chat checks its visitors and there is no page to run the check in. Supply requestPass."));
+  }
+  return new Promise<string>((resolve, reject) => {
+    const frame = passNeedsTab(view.navigator.userAgent) ? undefined : page.createElement("iframe");
+    const done = (settle: () => void) => {
+      view.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      frame?.remove();
+      settle();
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== request.expectedOrigin) {
+        return;
+      }
+      const data = event.data as { source?: unknown; type?: unknown; channelId?: unknown; token?: unknown } | null;
+      if (data?.source !== "veloquix-webchat" || data.type !== "pass" || typeof data.token !== "string") {
+        return;
+      }
+      if (String(data.channelId).toLowerCase() !== request.channelId.toLowerCase()) {
+        return;
+      }
+      const token = data.token;
+      done(() => resolve(token));
+    };
+    const timer = setTimeout(() => done(() => reject(new Error("No visitor pass arrived in time."))), passWaitMs);
+    view.addEventListener("message", onMessage);
+
+    if (!frame) {
+      // No "noopener": the check page answers to whoever opened it.
+      if (!view.open(request.url, "_blank")) {
+        done(() => reject(new Error("The browser blocked the tab the visitor check opens in.")));
+      }
+      return;
+    }
+    frame.src = request.url;
+    frame.title = "Checking your browser";
+    frame.style.cssText =
+      "position:fixed;right:16px;bottom:16px;width:360px;height:480px;max-width:calc(100vw - 32px);" +
+      "max-height:calc(100vh - 32px);border:0;border-radius:12px;background:#fff;" +
+      "box-shadow:0 8px 32px rgba(0,0,0,.25);z-index:2147483647";
+    page.body.appendChild(frame);
+  });
+}
+
+/**
+ * What a refusing route said: `reason` when it is the service's own words for the person, `detail` otherwise.
+ * `passRequired` is Veloquix asking for a visitor pass (428) or turning one away (403).
+ */
+async function refusal(response: Response): Promise<{ reason?: string; detail?: string; passRequired?: boolean }> {
   let body: string;
   try {
     body = (await response.text()).trim();
@@ -404,8 +512,9 @@ async function refusal(response: Response): Promise<{ reason?: string; detail?: 
     }
     if (parsed && typeof parsed === "object") {
       const { reason, title, detail } = parsed as { reason?: unknown; title?: unknown; detail?: unknown };
+      const passRequired = (response.status === 428 || response.status === 403) && (parsed as { passRequired?: unknown }).passRequired === true;
       if (typeof reason === "string" && reason) {
-        return { reason };
+        return { reason, passRequired };
       }
       const said = typeof detail === "string" ? detail : typeof title === "string" ? title : undefined;
       return said ? { detail: said.slice(0, 300) } : {};

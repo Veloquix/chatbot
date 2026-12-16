@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ChatSessionError, connectionMode, connectionProblem, openSession } from "./client.js";
+import { ChatSessionError, connectionMode, connectionProblem, openSession, passNeedsTab } from "./client.js";
+import { memoryStorage } from "./storage.js";
 
 const ticket = { channelId: "c1", instanceId: "i1", hubPath: "/v1/webchat/hub", reconnected: false };
 
@@ -171,5 +172,90 @@ describe("opening a session", () => {
   it("refuses an answer without an instance", async () => {
     const opening = openSession({ channelId: "c1", endpoint: "https://chat", fetch: fetchReturning(200, {}) }, undefined);
     await expect(opening).rejects.toThrow(/instance id/);
+  });
+
+  describe("visitor checks on a public channel", () => {
+    const refused = (status: number) => new Response(JSON.stringify({ reason: "A visitor pass is needed to start this chat.", passRequired: true }), { status });
+    const opened = () => new Response(JSON.stringify(ticket), { status: 200 });
+
+    it("gets a pass when Veloquix asks for one, sends it, and keeps it", async () => {
+      const storage = memoryStorage();
+      const sent: Array<string | undefined> = [];
+      const asked: string[] = [];
+      const answers = [refused(428), opened()];
+      const fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        sent.push((init?.headers as Record<string, string>)["X-WebChat-Visitor"]);
+        return answers.shift() as Response;
+      }) as typeof globalThis.fetch;
+
+      const session = await openSession(
+        {
+          channelId: "c1",
+          endpoint: "https://chat.example",
+          fetch,
+          passStorage: storage,
+          requestPass: async (request) => {
+            asked.push(request.url);
+            expect(request.expectedOrigin).toBe("https://chat.example");
+            return "wcv_new";
+          },
+        },
+        undefined,
+      );
+
+      expect(session.instanceId).toBe(ticket.instanceId);
+      expect(sent).toEqual([undefined, "wcv_new"]);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatch(/^https:\/\/chat\.example\/v1\/webchat\/c1\/pass\?origin=/);
+      expect(storage.getItem("vq-chatbot:pass:c1")).toBe("wcv_new");
+    });
+
+    it("sends the pass it kept, and replaces one that was revoked", async () => {
+      const storage = memoryStorage();
+      storage.setItem("vq-chatbot:pass:c1", "wcv_old");
+      const sent: Array<string | undefined> = [];
+      const answers = [refused(403), opened()];
+      const fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        sent.push((init?.headers as Record<string, string>)["X-WebChat-Visitor"]);
+        return answers.shift() as Response;
+      }) as typeof globalThis.fetch;
+
+      await openSession(
+        { channelId: "c1", endpoint: "https://chat.example", fetch, passStorage: storage, requestPass: async () => "wcv_fresh" },
+        undefined,
+      );
+
+      expect(sent).toEqual(["wcv_old", "wcv_fresh"]);
+      expect(storage.getItem("vq-chatbot:pass:c1")).toBe("wcv_fresh");
+    });
+
+    it("asks for a pass once, then gives up", async () => {
+      let passes = 0;
+      const fetch = (async () => refused(428)) as typeof globalThis.fetch;
+      const opening = openSession(
+        { channelId: "c1", endpoint: "https://chat.example", fetch, passStorage: memoryStorage(), requestPass: async () => `wcv_${++passes}` },
+        undefined,
+      );
+      await expect(opening).rejects.toMatchObject({ status: 428, passRequired: true });
+      expect(passes).toBe(1);
+    });
+
+    it("never asks for a pass on Relay", async () => {
+      let passes = 0;
+      const fetch = (async () => refused(428)) as typeof globalThis.fetch;
+      const opening = openSession(
+        { channelId: "c1", sessionUrl: "/chat/sessions", fetch, requestPass: async () => `wcv_${++passes}` },
+        undefined,
+      );
+      await expect(opening).rejects.toMatchObject({ status: 428 });
+      expect(passes).toBe(0);
+    });
+
+    it("opens the check in a tab only where a frame could not keep its cookie", () => {
+      expect(passNeedsTab("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36")).toBe(false);
+      expect(passNeedsTab("Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15")).toBe(false);
+      expect(passNeedsTab("Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15")).toBe(true);
+      expect(passNeedsTab("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) AppleWebKit/605.1.15 CriOS/140.0 Mobile/15E148 Safari/604.1")).toBe(true);
+    });
   });
 });

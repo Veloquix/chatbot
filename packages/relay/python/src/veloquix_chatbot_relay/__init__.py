@@ -137,9 +137,7 @@ class ChatRelay:
         transport: Transport | None = None,
     ) -> None:
         if not endpoint:
-            raise ChatRelayError(
-                "endpoint is required: the Veloquix chat endpoint for your deployment."
-            )
+            raise ChatRelayError("endpoint is required: the Veloquix chat endpoint for your deployment.")
         if not _GUID.match(channel_id or ""):
             raise ChatRelayError(f'channel_id "{channel_id}" is not a channel id.')
         if not relay_key and token_provider is None and not (client_id and client_secret):

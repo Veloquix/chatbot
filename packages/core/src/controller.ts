@@ -416,6 +416,9 @@ function explain(error: unknown, options: ChatConnectionOptions): string {
   if (connectionMode(options) === "relayed") {
     return `your session route answered ${error.status}.${suffix}`;
   }
+  if (error.passRequired) {
+    return `the visitor check did not produce a pass Veloquix accepts (${error.status}).${suffix}`;
+  }
   switch (error.status) {
     case 401:
       return `Veloquix refused the session request (401). A public channel needs no token: check channelId and endpoint, and that the channel's type is "Public".${suffix}`;

@@ -67,3 +67,19 @@ export function saveInstance(storage: ChatStorage | undefined, channelId: string
 export function clearInstance(storage: ChatStorage | undefined, channelId: string): void {
   write(storage, instanceKeyPrefix + channelId, null);
 }
+
+const passKeyPrefix = "vq-chatbot:pass:";
+
+/** The visitor pass a public channel that checks its visitors gave this browser. */
+export function loadPass(storage: ChatStorage | undefined, channelId: string): string | undefined {
+  const value = read(storage, passKeyPrefix + channelId);
+  return value && value.length > 0 ? value : undefined;
+}
+
+export function savePass(storage: ChatStorage | undefined, channelId: string, pass: string): void {
+  write(storage, passKeyPrefix + channelId, pass);
+}
+
+export function clearPass(storage: ChatStorage | undefined, channelId: string): void {
+  write(storage, passKeyPrefix + channelId, null);
+}

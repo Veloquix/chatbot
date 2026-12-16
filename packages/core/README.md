@@ -11,7 +11,7 @@ npm install @veloquix/chatbot
 
 ## Add the widget
 
-Create a Public channel in the Veloquix portal and add your site's origin to its allowed origins. Use its channel ID with your Veloquix chat endpoint. See [visitor check compatibility](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#public-channels-and-visitor-checks).
+Create a Public channel in the Veloquix portal and add your site's origin to its allowed origins. Use its channel ID with your Veloquix chat endpoint. See [how the visitor check works](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#public-channels-and-visitor-checks).
 
 ```js
 import { createChatbot } from "@veloquix/chatbot";

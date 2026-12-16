@@ -25,7 +25,9 @@ A public channel needs the channel ID, the chat endpoint, and your site's origin
 
 If you set both `endpoint` and `sessionUrl`, the widget uses Relay.
 
-When **Check for visitors who misuse the chat** is on, Veloquix requires a visitor pass before it opens an anonymous session. This widget supports public channels where that check is off. Relay opens sessions from your server with the channel's relay key.
+When **Check for visitors who misuse the chat** is on for the channel, Veloquix checks that a new visitor's browser is real before it opens a chat. The widget handles this. The first time someone opens the chat, it shows a short browser check in a frame in the corner of the page, then keeps the pass that check returns in the page's local storage for later chats. Safari before 26.2 and browsers on iPhone and iPad open the check in a tab, because they do not keep its cookie in a frame.
+
+In JavaScript, set `requestPass` to show the check somewhere else, such as inside your own chat window, and `passStorage` to keep the pass elsewhere. Relay channels have no visitor check: your server opens sessions with the channel's relay key.
 
 ## Control the widget from JavaScript
 

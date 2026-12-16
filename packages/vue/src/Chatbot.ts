@@ -45,6 +45,8 @@ const optionProps = {
   credentials: { type: String as PropType<RequestCredentials>, default: undefined },
   prepareRequest: fn<NonNullable<ChatbotOptions["prepareRequest"]>>(),
   fetch: fn<typeof globalThis.fetch>(),
+  passStorage: { type: Object as PropType<ChatStorage>, default: undefined },
+  requestPass: fn<NonNullable<ChatbotOptions["requestPass"]>>(),
   metadata: { type: Object as PropType<Record<string, string>>, default: undefined },
   idleTimeoutMinutes: number,
   idleWarningMinutes: number,
