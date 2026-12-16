@@ -187,7 +187,7 @@ describe("window.VeloquixChatbot", () => {
 
     api.init({ channelId: "c1", css: false });
     await tick();
-    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/browserToken and endpoint/));
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/endpoint for a public channel/));
     expect(document.querySelector(".vq-chatbot")).toBeNull();
   });
 

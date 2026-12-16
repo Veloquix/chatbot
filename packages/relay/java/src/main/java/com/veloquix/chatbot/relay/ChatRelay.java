@@ -28,16 +28,15 @@ import java.util.regex.Pattern;
  * ChatRelay relay = ChatRelay.builder()
  *     .endpoint(endpoint)
  *     .channelId(channelId)
- *     .clientId(clientId)
- *     .clientSecret(clientSecret)
+ *     .relayKey(relayKey)
  *     .build();
  *
  * RelayAnswer answer = relay.openSession(instanceId, ChatUser.of(account.id()).name(account.name()));
  * // write answer.status(), answer.contentType() and answer.body() to your response
  * }</pre>
  *
- * <p>Make one and keep it: it holds the application's token between calls, and is safe to share between
- * threads.
+ * <p>Make one and keep it: it is safe to share between threads, and holds the application's token between
+ * calls when you use one.
  */
 public final class ChatRelay {
 
@@ -51,6 +50,7 @@ public final class ChatRelay {
 
     private final String endpoint;
     private final String channelId;
+    private final String relayKey;
     private final String clientId;
     private final String clientSecret;
     private final String authority;
@@ -69,12 +69,16 @@ public final class ChatRelay {
         if (builder.channelId == null || !GUID.matcher(builder.channelId).matches()) {
             throw new ChatRelayException("channelId \"" + builder.channelId + "\" is not a channel id.");
         }
-        if (builder.tokenProvider == null && (isEmpty(builder.clientId) || isEmpty(builder.clientSecret))) {
+        if (isEmpty(builder.relayKey)
+                && builder.tokenProvider == null
+                && (isEmpty(builder.clientId) || isEmpty(builder.clientSecret))) {
             throw new ChatRelayException(
-                    "clientId and clientSecret are required: your application's credentials, from the portal.");
+                    "relayKey is required: the channel's relay key, from the portal. "
+                            + "(Or clientId and clientSecret, or tokenProvider, to use an application.)");
         }
         this.endpoint = trimEnd(builder.endpoint);
         this.channelId = builder.channelId;
+        this.relayKey = builder.relayKey;
         this.clientId = builder.clientId;
         this.clientSecret = builder.clientSecret;
         this.authority = trimEnd(isEmpty(builder.authority) ? DEFAULT_AUTHORITY : builder.authority);
@@ -117,8 +121,10 @@ public final class ChatRelay {
         String body = asked.toString();
         String url = endpoint + "/v1/webchat/" + channelId + "/vouched-sessions";
 
+        boolean keyed = !isEmpty(relayKey);
         RelayTransport.Response response = post(url, body, false);
-        if (response.status() == 401) {
+        // A relay key is the whole credential: there is no token to renew when it is refused.
+        if (response.status() == 401 && !keyed) {
             // The token may have been revoked or outlived its welcome: once more with a new one.
             response = post(url, body, true);
         }
@@ -157,19 +163,29 @@ public final class ChatRelay {
                                 404)
                         : new ChatRelayException("Veloquix refused to open a chat on this channel (403): " + clip(text), 403);
             }
-            case 401 -> throw new ChatRelayException(
-                    "Veloquix refused the application's token (401). Check the client id and secret, "
-                            + "and that the application belongs to the channel's account.",
-                    401);
+            case 401 -> throw keyed
+                    ? new ChatRelayException(
+                            "Veloquix refused the relay key (401). Check relayKey, or rotate the key on the "
+                                    + "channel in the portal.",
+                            401)
+                    : new ChatRelayException(
+                            "Veloquix refused the application's token (401). Check the client id and secret, "
+                                    + "and that the application belongs to the channel's account.",
+                            401);
             default -> throw new ChatRelayException("The chat service failed (" + status + "): " + clip(text), status);
         }
     }
 
     private RelayTransport.Response post(String url, String body, boolean fresh) {
-        Map<String, String> headers = Map.of(
-                "Content-Type", "application/json",
-                "Accept", "application/json",
-                "Authorization", "Bearer " + bearer(fresh));
+        Map<String, String> headers = !isEmpty(relayKey)
+                ? Map.of(
+                        "Content-Type", "application/json",
+                        "Accept", "application/json",
+                        "X-WebChat-Token", relayKey)
+                : Map.of(
+                        "Content-Type", "application/json",
+                        "Accept", "application/json",
+                        "Authorization", "Bearer " + bearer(fresh));
         return send(url, headers, body);
     }
 
@@ -279,11 +295,12 @@ public final class ChatRelay {
         return trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed;
     }
 
-    /** Describes a {@link ChatRelay}: where Veloquix is, which channel, and the application's credentials. */
+    /** Describes a {@link ChatRelay}: where Veloquix is, which channel, and its relay key. */
     public static final class Builder {
 
         private String endpoint;
         private String channelId;
+        private String relayKey;
         private String clientId;
         private String clientSecret;
         private String authority;
@@ -316,7 +333,19 @@ public final class ChatRelay {
         }
 
         /**
-         * Your application's client id, from the portal.
+         * The channel's relay key ({@code wcb_…}). The portal shows it once, when the channel is created, and
+         * can rotate it. Keep it in your server's secret store.
+         *
+         * @param relayKey the relay key
+         * @return this builder
+         */
+        public Builder relayKey(String relayKey) {
+            this.relayKey = relayKey;
+            return this;
+        }
+
+        /**
+         * Instead of a relay key: your application's client id, from the portal.
          *
          * @param clientId the client id
          * @return this builder
@@ -327,7 +356,7 @@ public final class ChatRelay {
         }
 
         /**
-         * Your application's client secret. Keep it in your server's secret store.
+         * Instead of a relay key: your application's client secret. Keep it in your server's secret store.
          *
          * @param clientSecret the secret
          * @return this builder
@@ -338,7 +367,8 @@ public final class ChatRelay {
         }
 
         /**
-         * Where application tokens come from. Default {@link ChatRelay#DEFAULT_AUTHORITY}.
+         * Where application tokens come from. Default {@link ChatRelay#DEFAULT_AUTHORITY}. Not used with a
+         * relay key.
          *
          * @param authority the authority's address
          * @return this builder
@@ -349,7 +379,7 @@ public final class ChatRelay {
         }
 
         /**
-         * Instead of a client id and secret: your own way of getting an application token.
+         * Instead of a relay key: your own way of getting an application token.
          *
          * @param tokenProvider returns a token each time one is needed
          * @return this builder

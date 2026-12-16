@@ -3,7 +3,6 @@
  *
  *   <script src="https://…/chatbot.js" async
  *           data-channel-id="…"
- *           data-browser-token="wcp_…"
  *           data-endpoint="https://…"></script>
  *
  * A script tag with `data-channel-id` starts the chat by itself; every option that is plain data can be given

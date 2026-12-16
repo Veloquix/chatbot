@@ -5,7 +5,7 @@
  * route works out who is signed in and hands that to `ChatRelay.openSession`, which opens the session with
  * Veloquix in that person's name and gives you the answer to send back.
  *
- *   const relay = new ChatRelay({ endpoint, channelId, clientId, clientSecret });
+ *   const relay = new ChatRelay({ endpoint, channelId, relayKey });
  *
  *   app.post("/chat/sessions", requireLogin, express.json(), async (req, res) => {
  *     const answer = await relay.openSession(req.body?.instanceId, { id: req.user.id, name: req.user.name });
@@ -31,13 +31,18 @@ export type ChatRelayOptions = {
   endpoint: string;
   /** The chat channel's id. */
   channelId: string;
-  /** Your application's client id, from the portal. */
+  /**
+   * The channel's relay key (`wcb_…`). The portal shows it once, when the channel is created, and can rotate
+   * it. Keep it in your server's secret store.
+   */
+  relayKey?: string;
+  /** Instead of `relayKey`: your application's client id, from the portal. */
   clientId?: string;
-  /** Your application's client secret. Keep it in your server's secret store. */
+  /** Instead of `relayKey`: your application's client secret. Keep it in your server's secret store. */
   clientSecret?: string;
-  /** Where application tokens come from. Default `https://auth.veloquix.com`. */
+  /** Where application tokens come from. Default `https://auth.veloquix.com`. Not used with `relayKey`. */
   authority?: string;
-  /** Instead of `clientId` and `clientSecret`: your own way of getting an application token. */
+  /** Instead of `relayKey`: your own way of getting an application token. */
   tokenProvider?: () => string | Promise<string>;
   /** A fetch implementation to use instead of the global one. */
   fetch?: typeof globalThis.fetch;
@@ -54,7 +59,7 @@ export type RelayAnswer = {
 };
 
 /**
- * Something is wrong on your side of the relay (the configuration, the credentials, the channel) or Veloquix
+ * Something is wrong on your side of the relay (the configuration, the relay key, the channel) or Veloquix
  * could not be reached. Not for the visitor: let it become a 500, and read it in your logs.
  */
 export class ChatRelayError extends Error {
@@ -89,8 +94,8 @@ export class ChatRelay {
     if (!guid.test(options.channelId ?? "")) {
       throw new ChatRelayError(`channelId "${options.channelId}" is not a channel id.`);
     }
-    if (!options.tokenProvider && !(options.clientId && options.clientSecret)) {
-      throw new ChatRelayError("clientId and clientSecret are required: your application's credentials, from the portal.");
+    if (!options.relayKey && !options.tokenProvider && !(options.clientId && options.clientSecret)) {
+      throw new ChatRelayError("relayKey is required: the channel's relay key, from the portal. (Or clientId and clientSecret, or tokenProvider, to use an application.)");
     }
     this.endpoint = trimEnd(options.endpoint);
     this.authority = trimEnd(options.authority ?? defaultAuthority);
@@ -114,10 +119,17 @@ export class ChatRelay {
 
     const body = JSON.stringify({ instanceId: picksUp ? instanceId : null, user: wire(user) });
     const url = `${this.endpoint}/v1/webchat/${this.options.channelId}/vouched-sessions`;
-    let response = await this.post(url, body, await this.bearer(false));
-    if (response.status === 401) {
-      // The token may have been revoked or outlived its welcome: once more with a new one.
-      response = await this.post(url, body, await this.bearer(true));
+    const relayKey = this.options.relayKey;
+    let response: Response;
+    if (relayKey) {
+      // The key is the whole credential: no token to ask for, and none to renew when it is refused.
+      response = await this.post(url, body, { "X-WebChat-Token": relayKey });
+    } else {
+      response = await this.post(url, body, { Authorization: `Bearer ${await this.bearer(false)}` });
+      if (response.status === 401) {
+        // The token may have been revoked or outlived its welcome: once more with a new one.
+        response = await this.post(url, body, { Authorization: `Bearer ${await this.bearer(true)}` });
+      }
     }
     const text = await response.text().catch(() => "");
 
@@ -150,6 +162,9 @@ export class ChatRelay {
           ? new ChatRelayError("No Relay channel with this ID was found (404). Check channelId and endpoint and confirm the channel uses Relay.", 404)
           : new ChatRelayError(`Veloquix refused to open a chat on this channel (403): ${clip(text)}`, 403);
       case 401:
+        if (relayKey) {
+          throw new ChatRelayError("Veloquix refused the relay key (401). Check relayKey, or rotate the key on the channel in the portal.", 401);
+        }
         throw new ChatRelayError("Veloquix refused the application's token (401). Check the client id and secret, and that the application belongs to the channel's account.", 401);
       default:
         throw new ChatRelayError(`The chat service failed (${response.status}): ${clip(text)}`, response.status);
@@ -185,10 +200,10 @@ export class ChatRelay {
     return this.token.value;
   }
 
-  private post(url: string, body: string, token: string): Promise<Response> {
+  private post(url: string, body: string, credential: Record<string, string>): Promise<Response> {
     return this.send(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...credential },
       body,
     });
   }

@@ -4,7 +4,7 @@ The chat widget, given a ``sessionUrl``, asks your server for a session instead 
 Your route works out who is signed in and hands that to :meth:`ChatRelay.open_session`, which opens
 the session with Veloquix in that person's name and gives you the answer to send back::
 
-    relay = ChatRelay(endpoint=ENDPOINT, channel_id=CHANNEL_ID, client_id=CLIENT_ID, client_secret=SECRET)
+    relay = ChatRelay(endpoint=ENDPOINT, channel_id=CHANNEL_ID, relay_key=RELAY_KEY)
 
     @app.post("/chat/sessions")
     def chat_session(body: dict, user: User = Depends(signed_in_user)) -> Response:
@@ -68,7 +68,7 @@ class RelayAnswer:
 class ChatRelayError(Exception):
     """Something is wrong on your side of the relay, or Veloquix could not be reached.
 
-    The configuration, the credentials or the channel are at fault, not the visitor: let it become
+    The configuration, the relay key or the channel are at fault, not the visitor: let it become
     a 500, and read it in your logs. ``status`` is what Veloquix answered with, when it answered.
     """
 
@@ -107,16 +107,18 @@ def _clip(text: str) -> str:
 class ChatRelay:
     """Opens chat sessions with Veloquix for the people your server has signed in.
 
-    Make one and keep it: it holds the application's token between calls, and is safe to share
-    between threads.
+    Make one and keep it: it is safe to share between threads, and holds the application's token
+    between calls when you use one.
 
     :param endpoint: the Veloquix chat endpoint for your deployment.
     :param channel_id: the chat channel's id.
-    :param client_id: your application's client id, from the portal.
-    :param client_secret: your application's client secret. Keep it in your server's secret store.
-    :param authority: where application tokens come from.
-    :param token_provider: instead of ``client_id`` and ``client_secret``, your own way of getting
-        an application token.
+    :param relay_key: the channel's relay key (``wcb_…``). The portal shows it once, when the
+        channel is created, and can rotate it. Keep it in your server's secret store.
+    :param client_id: instead of ``relay_key``, your application's client id, from the portal.
+    :param client_secret: instead of ``relay_key``, your application's client secret. Keep it in
+        your server's secret store.
+    :param authority: where application tokens come from. Not used with ``relay_key``.
+    :param token_provider: instead of ``relay_key``, your own way of getting an application token.
     :param timeout: how long to wait for Veloquix, in seconds.
     :param transport: sends the requests, instead of :mod:`urllib`.
     """
@@ -126,6 +128,7 @@ class ChatRelay:
         *,
         endpoint: str,
         channel_id: str,
+        relay_key: str | None = None,
         client_id: str | None = None,
         client_secret: str | None = None,
         authority: str = DEFAULT_AUTHORITY,
@@ -139,12 +142,14 @@ class ChatRelay:
             )
         if not _GUID.match(channel_id or ""):
             raise ChatRelayError(f'channel_id "{channel_id}" is not a channel id.')
-        if token_provider is None and not (client_id and client_secret):
+        if not relay_key and token_provider is None and not (client_id and client_secret):
             raise ChatRelayError(
-                "client_id and client_secret are required: your application's credentials, from the portal."
+                "relay_key is required: the channel's relay key, from the portal. "
+                "(Or client_id and client_secret, or token_provider, to use an application.)"
             )
         self._endpoint = endpoint.rstrip("/")
         self._channel_id = channel_id
+        self._relay_key = relay_key or ""
         self._client_id = client_id or ""
         self._client_secret = client_secret or ""
         self._authority = authority.rstrip("/")
@@ -170,10 +175,15 @@ class ChatRelay:
 
         body = json.dumps({"instanceId": instance_id if picks_up else None, "user": sent_user}).encode()
         url = f"{self._endpoint}/v1/webchat/{self._channel_id}/vouched-sessions"
-        status, text = self._post(url, body, self._bearer(fresh=False))
-        if status == 401:
-            # The token may have been revoked or outlived its welcome: once more with a new one.
-            status, text = self._post(url, body, self._bearer(fresh=True))
+        if self._relay_key:
+            # The key is the whole credential: no token to ask for, and none to renew when it is
+            # refused.
+            status, text = self._post(url, body, {"X-WebChat-Token": self._relay_key})
+        else:
+            status, text = self._post(url, body, self._authorization(fresh=False))
+            if status == 401:
+                # The token may have been revoked or outlived its welcome: once more with a new one.
+                status, text = self._post(url, body, self._authorization(fresh=True))
 
         if status == 200:
             ticket = _parse(text)
@@ -202,12 +212,21 @@ class ChatRelay:
                 )
             raise ChatRelayError(f"Veloquix refused to open a chat on this channel (403): {_clip(text)}", 403)
         if status == 401:
+            if self._relay_key:
+                raise ChatRelayError(
+                    "Veloquix refused the relay key (401). Check relay_key, or rotate the key on "
+                    "the channel in the portal.",
+                    401,
+                )
             raise ChatRelayError(
                 "Veloquix refused the application's token (401). Check the client id and secret, "
                 "and that the application belongs to the channel's account.",
                 401,
             )
         raise ChatRelayError(f"The chat service failed ({status}): {_clip(text)}", status)
+
+    def _authorization(self, *, fresh: bool) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._bearer(fresh=fresh)}"}
 
     def _bearer(self, *, fresh: bool) -> str:
         if self._token_provider is not None:
@@ -238,11 +257,11 @@ class ChatRelay:
             self._token, self._token_expires = token, time.monotonic() + max(seconds - 60.0, 0.0)
             return token
 
-    def _post(self, url: str, body: bytes, token: str) -> tuple[int, str]:
+    def _post(self, url: str, body: bytes, credential: Mapping[str, str]) -> tuple[int, str]:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "Authorization": f"Bearer {token}",
+            **credential,
         }
         return self._send("POST", url, headers, body)
 

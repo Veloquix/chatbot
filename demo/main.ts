@@ -130,10 +130,9 @@ function readTheme(): ChatbotTheme | undefined {
 }
 
 function options(): ChatbotOptions {
-  const connection: Pick<ChatbotOptions, "channelId" | "browserToken" | "endpoint" | "sessionUrl" | "createClient"> = real
+  const connection: Pick<ChatbotOptions, "channelId" | "endpoint" | "sessionUrl" | "createClient"> = real
     ? {
         channelId: real,
-        browserToken: query.get("browserToken") ?? undefined,
         endpoint: query.get("endpoint") ?? undefined,
         sessionUrl: query.get("sessionUrl") ?? undefined,
       }

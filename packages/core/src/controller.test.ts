@@ -99,7 +99,7 @@ describe("connecting", () => {
 
   it("calls a chat that never got going failed, and explains to the developer", async () => {
     const warned = warn();
-    const { controller, client } = setup({ browserToken: "wcp_x", endpoint: "https://chat" });
+    const { controller, client } = setup({ endpoint: "https://chat" });
     client.failNextConnect(new ChatSessionError(403, undefined, "Origin is not allowed for this webchat."));
     controller.setActive(true);
     await tick();

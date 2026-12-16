@@ -6,6 +6,41 @@
     "clientId": "Application-Chat-42",
     "clientSecret": "s3cret-for-tests"
   },
+  "relayKey": {
+    "about": "The same relay configured with the channel's relay key instead of an application. The key goes up in the header named here, with no Authorization header, and the token endpoint is never asked.",
+    "options": {
+      "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f",
+      "relayKey": "wcb_k3y-for-tests"
+    },
+    "header": "X-WebChat-Token",
+    "cases": [
+      {
+        "name": "starts a chat with the channel's relay key and asks for no token",
+        "instanceId": null,
+        "user": { "id": "u-1042", "name": "Ada Lovelace" },
+        "upstream": [
+          { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false } }
+        ],
+        "request": { "instanceId": null, "user": { "id": "u-1042", "name": "Ada Lovelace" } },
+        "answer": { "status": 200, "json": { "channelId": "7f1d0f7a-3c7e-4f0b-9d54-5a1c2b3d4e5f", "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "hubPath": "/v1/webchat/hub", "reconnected": false, "hubUrl": "{endpoint}/v1/webchat/hub" } }
+      },
+      {
+        "name": "treats a chat that belongs to someone else as gone, with a relay key too",
+        "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11",
+        "user": { "id": "u-2000" },
+        "upstream": [{ "status": 403, "text": "This chat belongs to someone else." }],
+        "request": { "instanceId": "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", "user": { "id": "u-2000" } },
+        "answer": { "status": 404, "json": {} }
+      },
+      {
+        "name": "raises a relay key that is refused, without asking again",
+        "instanceId": null,
+        "user": { "id": "u-1042" },
+        "upstream": [{ "status": 401, "text": "" }],
+        "error": { "status": 401, "says": "relay key" }
+      }
+    ]
+  },
   "token": {
     "path": "/connect/token",
     "form": { "grant_type": "client_credentials", "client_id": "Application-Chat-42", "client_secret": "s3cret-for-tests" },

@@ -53,6 +53,14 @@ type specification struct {
 		Form     map[string]string `json:"form"`
 		Response json.RawMessage   `json:"response"`
 	} `json:"token"`
+	RelayKey struct {
+		Options struct {
+			ChannelID string `json:"channelId"`
+			RelayKey  string `json:"relayKey"`
+		} `json:"options"`
+		Header string     `json:"header"`
+		Cases  []scenario `json:"cases"`
+	} `json:"relayKey"`
 	Path  string     `json:"path"`
 	Cases []scenario `json:"cases"`
 }
@@ -75,6 +83,7 @@ type sessionRequest struct {
 	authorization string
 	contentType   string
 	body          []byte
+	header        http.Header
 }
 
 // veloquix is a stand-in for Veloquix: the token endpoint, and the chat endpoint answering as scripted.
@@ -98,7 +107,7 @@ func newVeloquix(t *testing.T, spec specification, script []upstream) *veloquix 
 			_, _ = w.Write([]byte(strings.ReplaceAll(string(spec.Token.Response), "{n}", strconv.Itoa(len(fake.tokens)))))
 			return
 		}
-		fake.sessions = append(fake.sessions, sessionRequest{r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Content-Type"), body})
+		fake.sessions = append(fake.sessions, sessionRequest{r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Content-Type"), body, r.Header.Clone()})
 		if len(fake.sessions) > len(script) {
 			t.Errorf("unexpected request to %s", r.URL.Path)
 			w.WriteHeader(http.StatusTeapot)
@@ -225,6 +234,97 @@ func TestSpec(t *testing.T) {
 	}
 }
 
+func TestSpecWithARelayKey(t *testing.T) {
+	spec := loadSpec(t)
+	keyed := spec.RelayKey
+	if len(keyed.Cases) == 0 {
+		t.Fatal("spec/relay.json has no relay key cases")
+	}
+	for _, c := range keyed.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			fake := newVeloquix(t, spec, c.Upstream)
+			relay, err := chatrelay.New(chatrelay.Options{
+				Endpoint:  fake.URL + "/",
+				ChannelID: keyed.Options.ChannelID,
+				RelayKey:  keyed.Options.RelayKey,
+				Authority: fake.URL,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			instanceID := ""
+			if c.InstanceID != nil {
+				instanceID = *c.InstanceID
+			}
+
+			answer, err := relay.OpenSession(context.Background(), instanceID, c.User)
+
+			if c.Error != nil {
+				var failure *chatrelay.Error
+				if !errors.As(err, &failure) {
+					t.Fatalf("want a *chatrelay.Error, got %v (answer %d %s)", err, answer.Status, answer.Body)
+				}
+				if !strings.Contains(failure.Error(), c.Error.Says) {
+					t.Errorf("error %q does not say %q", failure.Error(), c.Error.Says)
+				}
+				if failure.Status != c.Error.Status {
+					t.Errorf("error status = %d, want %d", failure.Status, c.Error.Status)
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := []byte(strings.ReplaceAll(string(c.Answer.JSON), "{endpoint}", fake.URL))
+				if answer.Status != c.Answer.Status || !sameJSON(t, answer.Body, want) {
+					t.Errorf("answer = %d %s, want %d %s", answer.Status, answer.Body, c.Answer.Status, want)
+				}
+			}
+
+			if len(fake.tokens) != 0 {
+				t.Errorf("asked for %d tokens, want none", len(fake.tokens))
+			}
+			if len(fake.sessions) != len(c.Upstream) {
+				t.Fatalf("made %d session requests, want %d", len(fake.sessions), len(c.Upstream))
+			}
+			last := fake.sessions[len(fake.sessions)-1]
+			if want := strings.ReplaceAll(spec.Path, "{channelId}", keyed.Options.ChannelID); last.path != want {
+				t.Errorf("posted to %s, want %s", last.path, want)
+			}
+			if got := last.header.Get(keyed.Header); got != keyed.Options.RelayKey {
+				t.Errorf("%s = %q, want the relay key", keyed.Header, got)
+			}
+			if last.authorization != "" {
+				t.Errorf("sent Authorization %q with a relay key", last.authorization)
+			}
+			if c.Request != nil && !sameJSON(t, last.body, c.Request) {
+				t.Errorf("sent %s, want %s", last.body, c.Request)
+			}
+		})
+	}
+}
+
+func TestUsesTheRelayKeyRatherThanTheApplicationWhenGivenBoth(t *testing.T) {
+	spec := loadSpec(t)
+	fake := newVeloquix(t, spec, []upstream{ticket})
+	relay, err := chatrelay.New(chatrelay.Options{
+		Endpoint:     fake.URL,
+		ChannelID:    spec.Options.ChannelID,
+		RelayKey:     spec.RelayKey.Options.RelayKey,
+		ClientID:     spec.Options.ClientID,
+		ClientSecret: spec.Options.ClientSecret,
+		Authority:    fake.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relay.OpenSession(context.Background(), "", chatrelay.User{ID: "u-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.tokens) != 0 || fake.sessions[0].authorization != "" || fake.sessions[0].header.Get(spec.RelayKey.Header) != spec.RelayKey.Options.RelayKey {
+		t.Errorf("tokens = %d, headers = %v", len(fake.tokens), fake.sessions[0].header)
+	}
+}
+
 var ticket = upstream{Status: 200, JSON: json.RawMessage(`{"instanceId":"2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11","hubPath":"/v1/webchat/hub"}`)}
 
 func TestAsksForATokenOnceAndKeepsIt(t *testing.T) {
@@ -292,7 +392,8 @@ func TestWillNotBeBuiltWithoutWhatItNeeds(t *testing.T) {
 	for says, options := range map[string]chatrelay.Options{
 		"Endpoint is required":      {ChannelID: channel, ClientID: "a", ClientSecret: "b"},
 		"is not a channel id":       {Endpoint: "https://chat.example", ChannelID: "support", ClientID: "a", ClientSecret: "b"},
-		"ClientID and ClientSecret": {Endpoint: "https://chat.example", ChannelID: channel},
+		"RelayKey is required":      {Endpoint: "https://chat.example", ChannelID: channel},
+		"ClientID and ClientSecret": {Endpoint: "https://chat.example", ChannelID: channel, ClientID: "only-half"},
 	} {
 		if _, err := chatrelay.New(options); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("want an error saying %q, got %v", says, err)

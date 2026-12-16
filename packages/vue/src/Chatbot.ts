@@ -37,6 +37,7 @@ const fn = <T>() => ({ type: Function as PropType<T>, default: undefined });
  */
 const optionProps = {
   channelId: text,
+  /** Deprecated: public channels need no token. Still accepted so existing templates keep working. */
   browserToken: text,
   endpoint: text,
   sessionUrl: text,

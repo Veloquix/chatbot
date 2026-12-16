@@ -11,7 +11,7 @@ npm install @veloquix/chatbot-react
 
 ## Add the widget
 
-Create a Browser embed channel in the Veloquix portal. Use its channel ID and browser token with your Veloquix chat endpoint. See [visitor check compatibility](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#browser-embed-and-visitor-checks).
+Create a Public channel in the Veloquix portal and add your site's origin to its allowed origins. Use its channel ID with your Veloquix chat endpoint. See [visitor check compatibility](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#public-channels-and-visitor-checks).
 
 ```tsx
 import { Chatbot } from "@veloquix/chatbot-react";
@@ -21,7 +21,6 @@ export function SupportChat() {
   return (
     <Chatbot
       channelId="YOUR_CHANNEL_ID"
-      browserToken="YOUR_BROWSER_TOKEN"
       endpoint="https://omni-ingress.live.veloquix.com"
     />
   );

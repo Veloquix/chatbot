@@ -23,18 +23,24 @@ public class ChatRelayOptions
     /// <summary>The chat channel's id.</summary>
     public string ChannelId { get; set; }
 
-    /// <summary>Your application's client id, from the portal.</summary>
+    /// <summary>
+    /// The channel's relay key (<c>wcb_…</c>). The portal shows it once, when the channel is created, and can
+    /// rotate it. Keep it in your server's secret store.
+    /// </summary>
+    public string RelayKey { get; set; }
+
+    /// <summary>Instead of <see cref="RelayKey"/>: your application's client id, from the portal.</summary>
     public string ClientId { get; set; }
 
-    /// <summary>Your application's client secret. Keep it in your server's secret store.</summary>
+    /// <summary>
+    /// Instead of <see cref="RelayKey"/>: your application's client secret. Keep it in your server's secret store.
+    /// </summary>
     public string ClientSecret { get; set; }
 
-    /// <summary>Where application tokens come from.</summary>
+    /// <summary>Where application tokens come from. Not used with <see cref="RelayKey"/>.</summary>
     public string Authority { get; set; } = DefaultAuthority;
 
-    /// <summary>
-    /// Instead of <see cref="ClientId"/> and <see cref="ClientSecret"/>: your own way of getting an application token.
-    /// </summary>
+    /// <summary>Instead of <see cref="RelayKey"/>: your own way of getting an application token.</summary>
     public Func<CancellationToken, Task<string>> TokenProvider { get; set; }
 }
 
@@ -75,7 +81,7 @@ public class RelayAnswer
 }
 
 /// <summary>
-/// Something is wrong on your side of the relay (the configuration, the credentials, the channel) or Veloquix
+/// Something is wrong on your side of the relay (the configuration, the relay key, the channel) or Veloquix
 /// could not be reached. Not for the visitor: let it become a 500, and read it in your logs.
 /// </summary>
 public class ChatRelayException : Exception
@@ -94,8 +100,8 @@ public class ChatRelayException : Exception
 /// The server side of a relayed Veloquix chat. The chat widget, given a <c>sessionUrl</c>, asks your server for a
 /// session instead of asking Veloquix; your route works out who is signed in and hands that to
 /// <see cref="OpenSessionAsync"/>, which opens the session with Veloquix in that person's name and gives you the
-/// answer to send back. Make one and keep it: it holds the application's token between calls, and is safe to
-/// share between requests.
+/// answer to send back. Make one and keep it: it is safe to share between requests, and holds the application's
+/// token between calls when you use one.
 /// </summary>
 /// <example>
 /// <code>
@@ -121,7 +127,7 @@ public class ChatRelay
     private string _token;
     private DateTimeOffset _tokenExpires;
 
-    /// <param name="options">The endpoint, the channel and the application's credentials.</param>
+    /// <param name="options">The endpoint, the channel and its relay key.</param>
     /// <param name="httpClient">Sends the requests. Default: a client that gives up after ten seconds.</param>
     public ChatRelay(ChatRelayOptions options, HttpClient httpClient = null)
     {
@@ -130,8 +136,8 @@ public class ChatRelay
             throw new ChatRelayException("Endpoint is required: the Veloquix chat endpoint for your deployment.");
         if (!Guid.IsMatch(options.ChannelId ?? string.Empty))
             throw new ChatRelayException($"ChannelId \"{options.ChannelId}\" is not a channel id.");
-        if (options.TokenProvider == null && (string.IsNullOrEmpty(options.ClientId) || string.IsNullOrEmpty(options.ClientSecret)))
-            throw new ChatRelayException("ClientId and ClientSecret are required: your application's credentials, from the portal.");
+        if (string.IsNullOrEmpty(options.RelayKey) && options.TokenProvider == null && (string.IsNullOrEmpty(options.ClientId) || string.IsNullOrEmpty(options.ClientSecret)))
+            throw new ChatRelayException("RelayKey is required: the channel's relay key, from the portal. (Or ClientId and ClientSecret, or TokenProvider, to use an application.)");
 
         _options = options;
         _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
@@ -158,8 +164,10 @@ public class ChatRelay
 
         var body = new JsonObject { ["instanceId"] = picksUp ? instanceId : null, ["user"] = Wire(user) }.ToJsonString();
         var url = $"{_endpoint}/v1/webchat/{_options.ChannelId}/vouched-sessions";
+        var keyed = !string.IsNullOrEmpty(_options.RelayKey);
         var (status, text) = await Post(url, body, fresh: false, cancellationToken).ConfigureAwait(false);
-        if (status == 401)
+        // A relay key is the whole credential: there is no token to renew when it is refused.
+        if (status == 401 && !keyed)
         {
             // The token may have been revoked or outlived its welcome: once more with a new one.
             (status, text) = await Post(url, body, fresh: true, cancellationToken).ConfigureAwait(false);
@@ -191,6 +199,8 @@ public class ChatRelay
                     ? new ChatRelayException("No Relay channel with this ID was found (404). Check ChannelId and Endpoint and confirm the channel uses Relay.", 404)
                     : new ChatRelayException($"Veloquix refused to open a chat on this channel (403): {Clip(text)}", 403);
             case 401:
+                if (keyed)
+                    throw new ChatRelayException("Veloquix refused the relay key (401). Check RelayKey, or rotate the key on the channel in the portal.", 401);
                 throw new ChatRelayException("Veloquix refused the application's token (401). Check the client id and secret, and that the application belongs to the channel's account.", 401);
             default:
                 throw new ChatRelayException($"The chat service failed ({status}): {Clip(text)}", status);
@@ -199,9 +209,11 @@ public class ChatRelay
 
     private async Task<(int Status, string Text)> Post(string url, string body, bool fresh, CancellationToken cancellationToken)
     {
-        var token = await Bearer(fresh, cancellationToken).ConfigureAwait(false);
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (!string.IsNullOrEmpty(_options.RelayKey))
+            request.Headers.TryAddWithoutValidation("X-WebChat-Token", _options.RelayKey);
+        else
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await Bearer(fresh, cancellationToken).ConfigureAwait(false));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         // Exactly "application/json", with no charset tacked on.

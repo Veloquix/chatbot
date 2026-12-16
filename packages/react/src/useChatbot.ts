@@ -30,12 +30,12 @@ function split(options: UseChatbotOptions): { active: boolean; rest: ChatControl
  * The conversation without the widget: everything needed to draw a chat of your own. The state it returns
  * (`messages`, `expected`, `busy`, `ended`, …) changes as the conversation does; `send` says something.
  *
- * A different `channelId`, `browserToken`, `endpoint` or `sessionUrl` is a different chat and starts over.
+ * A different `channelId`, `endpoint` or `sessionUrl` is a different chat and starts over.
  * Everything else can change from render to render.
  */
 export function useChatbot(options: UseChatbotOptions): UseChatbotResult {
   const { active, rest } = split(options);
-  const identity = JSON.stringify([rest.channelId, rest.browserToken ?? "", rest.endpoint ?? "", rest.sessionUrl ?? ""]);
+  const identity = JSON.stringify([rest.channelId, rest.endpoint ?? "", rest.sessionUrl ?? ""]);
 
   const [held, setHeld] = useState(() => ({ identity, controller: new ChatController(rest) }));
   let controller = held.controller;

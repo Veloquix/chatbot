@@ -145,7 +145,7 @@ describe("<VeloquixChatbot />", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mount({ render: () => h(Chatbot, { channelId: "c1" }) });
     await nextTick();
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/browserToken and endpoint/));
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/endpoint for a public channel/));
     expect(document.querySelector(".vq-chatbot")).toBeNull();
   });
 });

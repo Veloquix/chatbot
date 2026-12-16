@@ -19,6 +19,7 @@ type Case = {
 };
 type Spec = {
   options: { channelId: string; clientId: string; clientSecret: string };
+  relayKey: { options: { channelId: string; relayKey: string }; header: string; cases: Case[] };
   token: { path: string; form: Record<string, string>; response: Record<string, unknown> };
   path: string;
   cases: Case[];
@@ -90,6 +91,40 @@ describe("the chat relay, case by case from spec/relay.json", () => {
   }
 });
 
+describe("the chat relay with a relay key, case by case from spec/relay.json", () => {
+  for (const scenario of spec.relayKey.cases) {
+    it(scenario.name, async () => {
+      const fake = veloquix(scenario.upstream);
+      const relay = new ChatRelay({ ...spec.relayKey.options, endpoint: `${endpoint}/`, authority, fetch: fake.fetch });
+      const opening = relay.openSession(scenario.instanceId, scenario.user);
+
+      if (scenario.error) {
+        const failure = await opening.then(
+          () => undefined,
+          (reason: unknown) => reason,
+        );
+        expect(failure).toBeInstanceOf(ChatRelayError);
+        expect((failure as ChatRelayError).message).toContain(scenario.error.says);
+        expect((failure as ChatRelayError).status).toBe(scenario.error.status);
+      } else {
+        const answer = await opening;
+        expect(answer.status).toBe(scenario.answer?.status);
+        expect(JSON.parse(answer.body)).toEqual(fill(scenario.answer?.json));
+      }
+
+      expect(fake.tokens).toHaveLength(0);
+      expect(fake.sessions).toHaveLength(scenario.upstream.length);
+      const last = fake.sessions[fake.sessions.length - 1];
+      expect(last?.url).toBe(`${endpoint}${spec.path.replace("{channelId}", spec.relayKey.options.channelId)}`);
+      expect(last?.headers[spec.relayKey.header]).toBe(spec.relayKey.options.relayKey);
+      expect(last?.headers.Authorization).toBeUndefined();
+      if (scenario.request) {
+        expect(last?.body).toEqual(scenario.request);
+      }
+    });
+  }
+});
+
 describe("the chat relay", () => {
   const ticket = { status: 200, json: { instanceId: "2b1e6c1a-9f4d-4c8e-8a21-3d5f7b9c0e11", hubPath: "/v1/webchat/hub" } };
 
@@ -111,6 +146,15 @@ describe("the chat relay", () => {
     expect(fake.sessions[0]?.headers.Authorization).toBe("Bearer my-own-token");
   });
 
+  it("uses the relay key rather than the application when given both", async () => {
+    const fake = veloquix([ticket]);
+    const relay = new ChatRelay({ ...spec.options, relayKey: spec.relayKey.options.relayKey, endpoint, authority, fetch: fake.fetch });
+    await relay.openSession(null, { id: "u-1" });
+    expect(fake.tokens).toHaveLength(0);
+    expect(fake.sessions[0]?.headers[spec.relayKey.header]).toBe(spec.relayKey.options.relayKey);
+    expect(fake.sessions[0]?.headers.Authorization).toBeUndefined();
+  });
+
   it("says so when no token is issued", async () => {
     const refusing = (async () => Response.json({ error: "invalid_client", error_description: "The client credentials are invalid." }, { status: 401 })) as typeof fetch;
     const relay = new ChatRelay({ ...spec.options, endpoint, authority, fetch: refusing });
@@ -128,6 +172,7 @@ describe("the chat relay", () => {
   it("won't be built without what it needs", () => {
     expect(() => new ChatRelay({ ...spec.options, endpoint: "" })).toThrow(/endpoint is required/);
     expect(() => new ChatRelay({ ...spec.options, endpoint, channelId: "support" })).toThrow(/not a channel id/);
-    expect(() => new ChatRelay({ endpoint, channelId: spec.options.channelId })).toThrow(/clientId and clientSecret/);
+    expect(() => new ChatRelay({ endpoint, channelId: spec.options.channelId })).toThrow(/^relayKey is required.*clientId and clientSecret/);
+    expect(() => new ChatRelay({ endpoint, channelId: spec.options.channelId, clientId: "only-half" })).toThrow(/relayKey is required/);
   });
 });

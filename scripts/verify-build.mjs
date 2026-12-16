@@ -65,13 +65,13 @@ check("ChatRelay" in relay && "ChatRelayError" in relay, "@veloquix/chatbot-rela
 check("Chatbot" in react && "useChatbot" in react, "@veloquix/chatbot-react is missing Chatbot or useChatbot");
 check("Chatbot" in vue && "useChatbot" in vue && "VeloquixChatbot" in vue, "@veloquix/chatbot-vue is missing Chatbot, useChatbot or the plugin");
 try {
-  core.createChatbot({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat.example" });
+  core.createChatbot({ channelId: "c1", endpoint: "https://chat.example" });
   check(false, "createChatbot did not refuse to run without a page");
 } catch (error) {
   check(/needs a page/.test(String(error)), `createChatbot failed oddly without a page: ${error}`);
 }
 // A controller may be made anywhere; it only reaches for the browser when it connects.
-new core.ChatController({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat.example" }).destroy();
+new core.ChatController({ channelId: "c1", endpoint: "https://chat.example" }).destroy();
 
 const script = read("packages", "core", "dist", "cdn", "chatbot.js").toString();
 const stylesheet = read("packages", "core", "dist", "cdn", "chatbot.css").toString();

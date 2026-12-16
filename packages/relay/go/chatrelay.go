@@ -5,10 +5,9 @@
 // session with Veloquix in that person's name and gives you the answer to send back.
 //
 //	relay, err := chatrelay.New(chatrelay.Options{
-//		Endpoint:     os.Getenv("VELOQUIX_ENDPOINT"),
-//		ChannelID:    os.Getenv("VELOQUIX_CHANNEL_ID"),
-//		ClientID:     os.Getenv("VELOQUIX_CLIENT_ID"),
-//		ClientSecret: os.Getenv("VELOQUIX_CLIENT_SECRET"),
+//		Endpoint:  os.Getenv("VELOQUIX_CHAT_ENDPOINT"),
+//		ChannelID: os.Getenv("VELOQUIX_CHANNEL_ID"),
+//		RelayKey:  os.Getenv("VELOQUIX_RELAY_KEY"),
 //	})
 //
 //	http.HandleFunc("POST /chat/sessions", func(w http.ResponseWriter, r *http.Request) {
@@ -55,14 +54,18 @@ type Options struct {
 	Endpoint string
 	// ChannelID is the chat channel's id.
 	ChannelID string
-	// ClientID is your application's client id, from the portal.
+	// RelayKey is the channel's relay key (wcb_…). The portal shows it once, when the channel is
+	// created, and can rotate it. Keep it in your server's secret store.
+	RelayKey string
+	// ClientID, instead of RelayKey, is your application's client id, from the portal.
 	ClientID string
-	// ClientSecret is your application's client secret. Keep it in your server's secret store.
+	// ClientSecret, instead of RelayKey, is your application's client secret. Keep it in your
+	// server's secret store.
 	ClientSecret string
-	// Authority is where application tokens come from. Default [DefaultAuthority].
+	// Authority is where application tokens come from. Default [DefaultAuthority]. Not used with
+	// RelayKey.
 	Authority string
-	// TokenSource, when set, replaces ClientID and ClientSecret with your own way of getting an
-	// application token.
+	// TokenSource, instead of RelayKey, is your own way of getting an application token.
 	TokenSource func(ctx context.Context) (string, error)
 	// HTTPClient sends the requests. Default: a client that gives up after ten seconds.
 	HTTPClient *http.Client
@@ -97,7 +100,7 @@ func (a Answer) WriteTo(w http.ResponseWriter) {
 	_, _ = w.Write(a.Body)
 }
 
-// Error says something is wrong on your side of the relay (the configuration, the credentials,
+// Error says something is wrong on your side of the relay (the configuration, the relay key,
 // the channel) or that Veloquix could not be reached. It is not for the visitor: answer with a
 // 5xx, and log it.
 type Error struct {
@@ -113,7 +116,8 @@ func (e *Error) Error() string { return e.Message }
 func (e *Error) Unwrap() error { return e.cause }
 
 // Relay opens chat sessions with Veloquix for the people your server has signed in. Make one and
-// keep it: it holds the application's token between calls, and is safe for concurrent use.
+// keep it: it is safe for concurrent use, and holds the application's token between calls when you
+// use one.
 type Relay struct {
 	options   Options
 	endpoint  string
@@ -133,8 +137,8 @@ func New(options Options) (*Relay, error) {
 	if !guid.MatchString(options.ChannelID) {
 		return nil, &Error{Message: fmt.Sprintf("ChannelID %q is not a channel id.", options.ChannelID)}
 	}
-	if options.TokenSource == nil && (options.ClientID == "" || options.ClientSecret == "") {
-		return nil, &Error{Message: "ClientID and ClientSecret are required: your application's credentials, from the portal."}
+	if options.RelayKey == "" && options.TokenSource == nil && (options.ClientID == "" || options.ClientSecret == "") {
+		return nil, &Error{Message: "RelayKey is required: the channel's relay key, from the portal. (Or ClientID and ClientSecret, or TokenSource, to use an application.)"}
 	}
 	authority := options.Authority
 	if authority == "" {
@@ -180,7 +184,8 @@ func (r *Relay) OpenSession(ctx context.Context, instanceID string, user User) (
 
 	target := r.endpoint + "/v1/webchat/" + r.options.ChannelID + "/vouched-sessions"
 	status, text, err := r.post(ctx, target, body, false)
-	if err == nil && status == http.StatusUnauthorized {
+	// A relay key is the whole credential: there is no token to renew when it is refused.
+	if err == nil && status == http.StatusUnauthorized && r.options.RelayKey == "" {
 		// The token may have been revoked or outlived its welcome: once more with a new one.
 		status, text, err = r.post(ctx, target, body, true)
 	}
@@ -219,6 +224,9 @@ func (r *Relay) OpenSession(ctx context.Context, instanceID string, user User) (
 		}
 		return Answer{}, &Error{Status: status, Message: "Veloquix refused to open a chat on this channel (403): " + clip(text)}
 	case http.StatusUnauthorized:
+		if r.options.RelayKey != "" {
+			return Answer{}, &Error{Status: status, Message: "Veloquix refused the relay key (401). Check RelayKey, or rotate the key on the channel in the portal."}
+		}
 		return Answer{}, &Error{Status: status, Message: "Veloquix refused the application's token (401). Check the client id and secret, and that the application belongs to the channel's account."}
 	default:
 		return Answer{}, &Error{Status: status, Message: fmt.Sprintf("The chat service failed (%d): %s", status, clip(text))}
@@ -226,9 +234,12 @@ func (r *Relay) OpenSession(ctx context.Context, instanceID string, user User) (
 }
 
 func (r *Relay) post(ctx context.Context, target string, body []byte, fresh bool) (int, string, error) {
-	token, err := r.bearer(ctx, fresh)
-	if err != nil {
-		return 0, "", err
+	token := ""
+	if r.options.RelayKey == "" {
+		var err error
+		if token, err = r.bearer(ctx, fresh); err != nil {
+			return 0, "", err
+		}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
@@ -236,7 +247,11 @@ func (r *Relay) post(ctx context.Context, target string, body []byte, fresh bool
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Authorization", "Bearer "+token)
+	if r.options.RelayKey != "" {
+		request.Header.Set("X-WebChat-Token", r.options.RelayKey)
+	} else {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
 	return r.send(request)
 }
 

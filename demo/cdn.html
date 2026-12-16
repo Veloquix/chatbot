@@ -24,15 +24,14 @@
     <h1>The script tag</h1>
     <p>
       Loads the built <code>chatbot.js</code> the way a customer's page does, against a real channel. Fill in the
-      channel ID and either a browser token and endpoint for Browser embed or a session route for Relay.
+      channel ID and either the endpoint for a public channel or a session route for Relay.
       <span id="version"></span>
     </p>
 
     <form method="get" action="">
       <div class="grid">
         <label>Channel id <input name="channelId" required autocomplete="off"></label>
-        <label>Endpoint (Browser embed) <input name="endpoint" type="url" placeholder="https://…"></label>
-        <label>Browser token (Browser embed) <input name="browserToken" placeholder="wcp_…" autocomplete="off"></label>
+        <label>Endpoint (Public) <input name="endpoint" type="url" placeholder="https://…"></label>
         <label>Session route (Relay) <input name="sessionUrl" placeholder="https://www.example.com/chat/sessions"></label>
         <label>Title <input name="title" placeholder="Chat"></label>
         <label>Greeting <input name="greeting"></label>
@@ -60,10 +59,10 @@
       params.forEach(function (value, name) {
         if (form.elements[name]) form.elements[name].value = value;
       });
-      if (!params.get("channelId") || !(params.get("browserToken") || params.get("sessionUrl"))) return;
+      if (!params.get("channelId") || !(params.get("endpoint") || params.get("sessionUrl"))) return;
 
       // Option names in camelCase become data-* attributes in kebab-case.
-      var names = ["channelId", "endpoint", "browserToken", "sessionUrl", "title", "greeting", "accent", "display", "position", "colorScheme"];
+      var names = ["channelId", "endpoint", "sessionUrl", "title", "greeting", "accent", "display", "position", "colorScheme"];
       var script = document.createElement("script");
       script.src = "/chatbot.js";
       script.async = true;

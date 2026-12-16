@@ -2,24 +2,23 @@
 
 Add a chat widget to your website so visitors can talk to your Veloquix bot and reach your team when the bot hands them over.
 
-Create a chat channel in the [Veloquix portal](https://portal.live.veloquix.com/), then choose **Browser embed** for anonymous visitors or **Relay** to identify users signed in to your site.
+Create a chat channel in the [Veloquix portal](https://portal.live.veloquix.com/), then choose **Public** for anonymous visitors or **Relay** to identify users signed in to your site.
 
-## Browser embed
+## Public
 
-Add your site's origin, such as `https://www.example.com`, to the channel's allowed origins. Paste the script tag into your page and fill in the channel ID, browser token, and Veloquix chat endpoint.
+A public channel needs three things: the channel ID, the Veloquix chat endpoint, and your site's origin in the channel's allowed origins. Add your site's origin, such as `https://www.example.com`, to the allowed origins in the portal. Paste the script tag into your page and fill in the channel ID and endpoint.
 
 ```html
 <script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
         data-channel-id="CHANNEL-ID"
-        data-browser-token="wcp_…"
         data-endpoint="https://omni-ingress.live.veloquix.com"></script>
 ```
 
-The script loads its stylesheet and adds a chat button. The browser connects directly to Veloquix. This widget supports Browser embed on channels with the portal's visitor check turned off. See [widget configuration](Widget.md#browser-embed-and-visitor-checks).
+The script loads its stylesheet and adds a chat button. The browser connects directly to Veloquix, which checks the page's origin against the allowed origins. There is no token to add. This widget supports public channels with the portal's visitor check turned off. See [widget configuration](Widget.md#public-channels-and-visitor-checks).
 
 ## Relay
 
-Use a Relay channel with a BotRunner application that has a client ID and secret. Add a route to your server that authenticates the visitor and opens a Veloquix chat session for them. Give the widget your route and the channel ID.
+Create a Relay channel. The portal shows the channel's relay key once, when the channel is created. Keep it in your server's secret store. Add a route to your server that authenticates the visitor and opens a Veloquix chat session for them. Give the widget your route and the channel ID.
 
 ```html
 <script src="https://cdn.veloquix.com/libraries/chatbot/latest/chatbot.js" async
@@ -27,7 +26,7 @@ Use a Relay channel with a BotRunner application that has a client ID and secret
         data-session-url="/chat/sessions"></script>
 ```
 
-Configure the Veloquix endpoint and application credentials on your server. Its session response tells the browser where to open the WebSocket. Chat messages then travel directly between the browser and Veloquix, and your bot receives the verified identity your server supplies.
+Configure the Veloquix endpoint and the relay key on your server. Its session response tells the browser where to open the WebSocket. Chat messages then travel directly between the browser and Veloquix, and your bot receives the verified identity your server supplies.
 
 Follow the [Relay setup guide](Relay.md) or see [BotRunner examples](https://code.veloquix.com/Veloquix/botrunner-examples).
 

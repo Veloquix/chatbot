@@ -97,18 +97,23 @@ export type ChatPrepareRequest = (url: string, init: RequestInit) => ChatPrepare
 /**
  * How to reach a chat channel. There are two ways in, chosen by which fields are set:
  *
- * - **Browser embed**: `browserToken` and `endpoint`. Veloquix checks the page's origin and opens an
- *   anonymous session.
+ * - **Public**: `endpoint`. Veloquix checks the page's origin against the channel's allowed origins and
+ *   opens an anonymous session.
  * - **Relay**: `sessionUrl` (or `openSession`). Your server opens the session for a signed-in user and returns
  *   the ticket. The widget connects to the Veloquix WebSocket at the returned `hubUrl`.
+ *
+ * A session route wins when both are set.
  */
 export type ChatConnectionOptions = {
   /** The chat channel's id. */
   channelId: string;
-  /** Browser embed: the channel's public browser token (`wcp_…`), scoped to the allowed origins. */
+  /**
+   * @deprecated Public channels no longer use a token: Veloquix identifies the chat by `channelId` and checks
+   * the page's origin. Still accepted so existing embeds keep working; Veloquix ignores it.
+   */
   browserToken?: string;
   /**
-   * The Veloquix chat endpoint for your region. Required for Browser embed. Relay packages return `hubUrl`
+   * The Veloquix chat endpoint for your region. Required for a public channel. Relay packages return `hubUrl`
    * instead. Custom session routes that return a relative `hubPath` can still use this endpoint as its base.
    */
   endpoint?: string;

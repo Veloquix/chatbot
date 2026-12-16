@@ -125,7 +125,7 @@ describe("<Chatbot />", () => {
   it("says why, rather than breaking the page, when the options can't work", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await render(createElement(Chatbot, { channelId: "c1" }));
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/browserToken and endpoint/));
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/endpoint for a public channel/));
     expect(document.querySelector(".vq-chatbot")).toBeNull();
   });
 });

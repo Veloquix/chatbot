@@ -78,9 +78,9 @@ const defaultIdleWarningMinutes = 2;
 const minute = 60_000;
 const defaultHubPath = "/v1/webchat/hub";
 
-/** A browser token selects Browser embed. Otherwise the client uses Relay. */
+/** A session route (`sessionUrl` or `openSession`) selects Relay. Otherwise the client asks Veloquix as a public channel. */
 export function connectionMode(options: ChatConnectionOptions): ChatConnectionMode {
-  return options.browserToken ? "anonymous" : "relayed";
+  return options.sessionUrl || options.openSession ? "relayed" : "anonymous";
 }
 
 /** What is missing or wrong in the connection options, in words. Undefined when they can be used. */
@@ -88,17 +88,11 @@ export function connectionProblem(options: ChatConnectionOptions): string | unde
   if (!options.channelId) {
     return "channelId is required.";
   }
-  if (options.browserToken) {
-    if (options.browserToken.startsWith("wcb_")) {
-      return "browserToken holds a backend token (wcb_…). Use the channel's browser token (wcp_…) for Browser embed, or set sessionUrl for Relay.";
-    }
-    if (!options.endpoint) {
-      return "endpoint is required with browserToken. Use the Veloquix chat endpoint for your channel.";
-    }
-    return undefined;
+  if (options.browserToken?.startsWith("wcb_")) {
+    return "browserToken holds a relay key (wcb_…), which is a server secret. Remove it from the page: a public channel needs no token, and Relay uses sessionUrl.";
   }
-  if (!options.sessionUrl && !options.openSession) {
-    return "Set browserToken and endpoint for Browser embed, or sessionUrl (or openSession) for Relay.";
+  if (!options.sessionUrl && !options.openSession && !options.endpoint) {
+    return "Set endpoint for a public channel, or sessionUrl (or openSession) for Relay.";
   }
   return undefined;
 }
@@ -318,7 +312,7 @@ export class ChatClient implements ChatClientLike {
 }
 
 /**
- * Asks for a session the way the options say to: Veloquix directly with the browser token, or your own
+ * Asks for a session the way the options say to: Veloquix directly for a public channel, or your own
  * session route. Exported for tests and for code that manages the connection itself; `ChatClient.connect`
  * uses it.
  */
@@ -358,8 +352,11 @@ async function sessionRequest(
   instanceId: string | undefined,
 ): Promise<{ url: string; init: RequestInit }> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
-  if (options.browserToken) {
-    headers["X-WebChat-Token"] = options.browserToken;
+  if (connectionMode(options) === "anonymous") {
+    if (options.browserToken) {
+      // Deprecated: Veloquix ignores it. Sent only so embeds that still carry one behave as before.
+      headers["X-WebChat-Token"] = options.browserToken;
+    }
     return {
       url: `${trimSlashes(options.endpoint ?? "")}/v1/webchat/${encodeURIComponent(options.channelId)}/sessions`,
       init: {

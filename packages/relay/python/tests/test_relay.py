@@ -82,6 +82,48 @@ def test_spec(case: dict[str, Any]) -> None:
             assert last["body"] == case["request"]
 
 
+@pytest.mark.parametrize("case", SPEC["relayKey"]["cases"], ids=lambda case: case["name"])
+def test_spec_with_a_relay_key(case: dict[str, Any]) -> None:
+    keyed = SPEC["relayKey"]
+    fake = Veloquix(case["upstream"])
+    relay = ChatRelay(
+        endpoint=ENDPOINT + "/",
+        channel_id=keyed["options"]["channelId"],
+        relay_key=keyed["options"]["relayKey"],
+        authority=AUTHORITY,
+        transport=fake,
+    )
+
+    if "error" in case:
+        with pytest.raises(ChatRelayError) as raised:
+            relay.open_session(case["instanceId"], case["user"])
+        assert case["error"]["says"] in str(raised.value)
+        assert raised.value.status == case["error"].get("status")
+    else:
+        answer = relay.open_session(case["instanceId"], case["user"])
+        expected = json.loads(json.dumps(case["answer"]["json"]).replace("{endpoint}", ENDPOINT))
+        assert answer.status == case["answer"]["status"]
+        assert json.loads(answer.body) == expected
+
+    assert fake.tokens == []
+    assert len(fake.sessions) == len(case["upstream"])
+    last = fake.sessions[-1]
+    assert last["url"] == ENDPOINT + SPEC["path"].replace("{channelId}", keyed["options"]["channelId"])
+    assert last["headers"][keyed["header"]] == keyed["options"]["relayKey"]
+    assert "Authorization" not in last["headers"]
+    if "request" in case:
+        assert last["body"] == case["request"]
+
+
+def test_uses_the_relay_key_rather_than_the_application_when_given_both() -> None:
+    keyed = SPEC["relayKey"]
+    fake = Veloquix([TICKET])
+    relay_for(fake, relay_key=keyed["options"]["relayKey"]).open_session(None, ChatUser(id="u-1"))
+    assert fake.tokens == []
+    assert fake.sessions[0]["headers"][keyed["header"]] == keyed["options"]["relayKey"]
+    assert "Authorization" not in fake.sessions[0]["headers"]
+
+
 def test_asks_for_a_token_once_and_keeps_it() -> None:
     fake = Veloquix([TICKET, TICKET, TICKET])
     relay = relay_for(fake)
@@ -141,5 +183,7 @@ def test_will_not_be_built_without_what_it_needs() -> None:
         ChatRelay(endpoint="", channel_id=channel, client_id="a", client_secret="b")
     with pytest.raises(ChatRelayError, match="not a channel id"):
         ChatRelay(endpoint=ENDPOINT, channel_id="support", client_id="a", client_secret="b")
-    with pytest.raises(ChatRelayError, match="client_id and client_secret"):
+    with pytest.raises(ChatRelayError, match=r"^relay_key is required.*client_id and client_secret"):
         ChatRelay(endpoint=ENDPOINT, channel_id=channel)
+    with pytest.raises(ChatRelayError, match="relay_key is required"):
+        ChatRelay(endpoint=ENDPOINT, channel_id=channel, client_id="only-half")

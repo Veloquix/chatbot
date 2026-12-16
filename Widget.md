@@ -4,7 +4,7 @@ The same widget settings work as JavaScript options, React or Vue props, and scr
 
 | I want to | Set |
 | --- | --- |
-| Connect a Browser embed channel | `channelId`, `browserToken`, and `endpoint` |
+| Connect a public channel | `channelId` and `endpoint` |
 | Connect a Relay channel | `channelId` and `sessionUrl` (or a JavaScript `openSession` function) |
 | Change the heading or first line | `title` or `greeting` |
 | Offer an email link if chat is unavailable | `supportEmail` |
@@ -19,9 +19,13 @@ The widget normally saves the current conversation ID in local storage so it can
 
 For the complete option types, see [widget options](packages/core/src/widget/options.ts) and [connection options](packages/core/src/types.ts).
 
-## Browser embed and visitor checks
+## Public channels and visitor checks
 
-When **Check for visitors who misuse the chat** is on, Veloquix requires a visitor pass before it opens an anonymous session. This widget supports Browser embed on channels where that check is off. Relay opens sessions using your server's application credentials.
+A public channel needs the channel ID, the chat endpoint, and your site's origin in the channel's allowed origins. `browserToken` is deprecated. Veloquix ignores it, and existing embeds that still set it keep working.
+
+If you set both `endpoint` and `sessionUrl`, the widget uses Relay.
+
+When **Check for visitors who misuse the chat** is on, Veloquix requires a visitor pass before it opens an anonymous session. This widget supports public channels where that check is off. Relay opens sessions from your server with the channel's relay key.
 
 ## Control the widget from JavaScript
 
@@ -66,4 +70,4 @@ To self-host, unpack the `chatbot-cdn-*.tar.gz` or `.zip` from [Forgejo releases
 
 ## Content Security Policy
 
-Allow the script and stylesheet origins in `script-src` and `style-src`. For Browser embed, allow the HTTPS chat endpoint and its WebSocket origin in `connect-src`. For Relay, allow your session route and the WebSocket origin returned in `hubUrl`. Allow your custom launcher icon's origin in `img-src` if you use one.
+Allow the script and stylesheet origins in `script-src` and `style-src`. For a public channel, allow the HTTPS chat endpoint and its WebSocket origin in `connect-src`. For Relay, allow your session route and the WebSocket origin returned in `hubUrl`. Allow your custom launcher icon's origin in `img-src` if you use one.

@@ -20,6 +20,8 @@ public class RelayTests
 
     private static readonly JsonObject Spec = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "relay.json"))).AsObject();
 
+    public static IEnumerable<object[]> RelayKeyCases() => Spec["relayKey"]["cases"].AsArray().Select(scenario => new object[] { scenario["name"].GetValue<string>() });
+
     public static IEnumerable<object[]> Cases() => Spec["cases"].AsArray().Select(scenario => new object[] { scenario["name"].GetValue<string>() });
 
     /// <summary>A stand-in for Veloquix: the token endpoint, and the chat endpoint answering as scripted.</summary>
@@ -33,6 +35,8 @@ public class RelayTests
 
         public List<(string Url, string Authorization, string ContentType, string Body)> Sessions { get; } = new List<(string, string, string, string)>();
 
+        public List<Dictionary<string, string>> Headers { get; } = new List<Dictionary<string, string>>();
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = await request.Content.ReadAsStringAsync(cancellationToken);
@@ -42,6 +46,7 @@ public class RelayTests
                 var granted = Spec["token"]["response"].ToJsonString().Replace("{n}", Tokens.Count.ToString());
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(granted) };
             }
+            Headers.Add(request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase));
             Sessions.Add((request.RequestUri.ToString(), request.Headers.Authorization?.ToString(), request.Content.Headers.ContentType?.ToString(), body));
             var (status, text) = _script[Sessions.Count - 1];
             return new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(text) };
@@ -105,6 +110,69 @@ public class RelayTests
         if (scenario["request"] != null) AssertSameJson(scenario["request"].ToJsonString(), last.Body);
     }
 
+    [Theory]
+    [MemberData(nameof(RelayKeyCases))]
+    public async Task DoesWhatTheSpecSaysWithARelayKey(string name)
+    {
+        var keyed = Spec["relayKey"];
+        var scenario = keyed["cases"].AsArray().Single(candidate => candidate["name"].GetValue<string>() == name).AsObject();
+        var veloquix = new Veloquix(Script(scenario["upstream"]));
+        var relay = new ChatRelay(
+            new ChatRelayOptions
+            {
+                Endpoint = Endpoint + "/",
+                ChannelId = keyed["options"]["channelId"].GetValue<string>(),
+                RelayKey = keyed["options"]["relayKey"].GetValue<string>(),
+                Authority = Authority,
+            },
+            new HttpClient(veloquix));
+        var user = JsonSerializer.Deserialize<ChatUser>(scenario["user"].ToJsonString(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        var instanceId = scenario["instanceId"]?.GetValue<string>();
+
+        if (scenario["error"] != null)
+        {
+            var failure = await Assert.ThrowsAsync<ChatRelayException>(() => relay.OpenSessionAsync(instanceId, user));
+            Assert.Contains(scenario["error"]["says"].GetValue<string>(), failure.Message);
+            Assert.Equal(scenario["error"]["status"]?.GetValue<int>(), failure.Status);
+        }
+        else
+        {
+            var answer = await relay.OpenSessionAsync(instanceId, user);
+            Assert.Equal(scenario["answer"]["status"].GetValue<int>(), answer.Status);
+            AssertSameJson(scenario["answer"]["json"].ToJsonString().Replace("{endpoint}", Endpoint), answer.Body);
+        }
+
+        Assert.Empty(veloquix.Tokens);
+        Assert.Equal(scenario["upstream"].AsArray().Count, veloquix.Sessions.Count);
+        var last = veloquix.Sessions.Last();
+        Assert.Equal(Endpoint + Spec["path"].GetValue<string>().Replace("{channelId}", keyed["options"]["channelId"].GetValue<string>()), last.Url);
+        Assert.Equal(keyed["options"]["relayKey"].GetValue<string>(), veloquix.Headers.Last()[keyed["header"].GetValue<string>()]);
+        Assert.Null(last.Authorization);
+        if (scenario["request"] != null) AssertSameJson(scenario["request"].ToJsonString(), last.Body);
+    }
+
+    [Fact]
+    public async Task UsesTheRelayKeyRatherThanTheApplicationWhenGivenBoth()
+    {
+        var key = Spec["relayKey"]["options"]["relayKey"].GetValue<string>();
+        var veloquix = new Veloquix(new[] { (200, Ticket) });
+        var relay = new ChatRelay(
+            new ChatRelayOptions
+            {
+                Endpoint = Endpoint,
+                ChannelId = Spec["options"]["channelId"].GetValue<string>(),
+                RelayKey = key,
+                ClientId = Spec["options"]["clientId"].GetValue<string>(),
+                ClientSecret = Spec["options"]["clientSecret"].GetValue<string>(),
+                Authority = Authority,
+            },
+            new HttpClient(veloquix));
+        await relay.OpenSessionAsync(null, new ChatUser { Id = "u-1" });
+        Assert.Empty(veloquix.Tokens);
+        Assert.Equal(key, veloquix.Headers[0][Spec["relayKey"]["header"].GetValue<string>()]);
+        Assert.Null(veloquix.Sessions[0].Authorization);
+    }
+
     [Fact]
     public async Task AsksForATokenOnceAndKeepsIt()
     {
@@ -165,6 +233,9 @@ public class RelayTests
         var channel = Spec["options"]["channelId"].GetValue<string>();
         Assert.Contains("Endpoint is required", Assert.Throws<ChatRelayException>(() => new ChatRelay(new ChatRelayOptions { ChannelId = channel, ClientId = "a", ClientSecret = "b" })).Message);
         Assert.Contains("is not a channel id", Assert.Throws<ChatRelayException>(() => new ChatRelay(new ChatRelayOptions { Endpoint = Endpoint, ChannelId = "support", ClientId = "a", ClientSecret = "b" })).Message);
-        Assert.Contains("ClientId and ClientSecret", Assert.Throws<ChatRelayException>(() => new ChatRelay(new ChatRelayOptions { Endpoint = Endpoint, ChannelId = channel })).Message);
+        var bare = Assert.Throws<ChatRelayException>(() => new ChatRelay(new ChatRelayOptions { Endpoint = Endpoint, ChannelId = channel })).Message;
+        Assert.StartsWith("RelayKey is required", bare);
+        Assert.Contains("ClientId and ClientSecret", bare);
+        Assert.Contains("RelayKey is required", Assert.Throws<ChatRelayException>(() => new ChatRelay(new ChatRelayOptions { Endpoint = Endpoint, ChannelId = channel, ClientId = "only-half" })).Message);
     }
 }

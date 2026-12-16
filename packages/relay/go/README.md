@@ -14,7 +14,7 @@ Requires Go 1.23 or later.
 
 ## Add the session route
 
-Get the Relay channel ID and your BotRunner application's client ID and secret from the portal. Configure the relay with your Veloquix chat endpoint, such as `https://omni-ingress.live.veloquix.com`. Create the relay once so it can reuse the application token.
+Get the Relay channel ID and relay key from the portal. The portal shows the relay key once, when the channel is created. Keep it in your server's secret store. Configure the relay with your Veloquix chat endpoint, such as `https://omni-ingress.live.veloquix.com`. Create the relay once and reuse it.
 
 This handler assumes your `signedInUser` function returns the authenticated user and whether the request is signed in.
 
@@ -30,10 +30,9 @@ import (
 
 func registerChatRoute() {
 	relay, err := chatrelay.New(chatrelay.Options{
-		Endpoint:     os.Getenv("VELOQUIX_CHAT_ENDPOINT"),
-		ChannelID:    os.Getenv("VELOQUIX_CHANNEL_ID"),
-		ClientID:     os.Getenv("VELOQUIX_CLIENT_ID"),
-		ClientSecret: os.Getenv("VELOQUIX_CLIENT_SECRET"),
+		Endpoint:  os.Getenv("VELOQUIX_CHAT_ENDPOINT"),
+		ChannelID: os.Getenv("VELOQUIX_CHANNEL_ID"),
+		RelayKey:  os.Getenv("VELOQUIX_RELAY_KEY"),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -65,6 +64,8 @@ func registerChatRoute() {
 ```
 
 Set the widget's `sessionUrl` to `/chat/sessions`. The widget connects to the hub URL in the reply for chat messages.
+
+To use a BotRunner application instead, set `ClientID` and `ClientSecret` in place of `RelayKey`.
 
 See the [Relay setup guide](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Relay.md) for route security, identity fields, and reply handling. See [`Options`](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/packages/relay/go/chatrelay.go) for advanced settings.
 

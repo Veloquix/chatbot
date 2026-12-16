@@ -15,41 +15,74 @@ function fetchReturning(status: number, body: unknown, calls: Call[] = []) {
 }
 
 describe("the way in", () => {
-  it("is anonymous with a browser token and relayed without one", () => {
+  it("is relayed with a session route and anonymous with only the endpoint", () => {
+    expect(connectionMode({ channelId: "c1", endpoint: "https://chat" })).toBe("anonymous");
     expect(connectionMode({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat" })).toBe("anonymous");
     expect(connectionMode({ channelId: "c1", sessionUrl: "/chat/sessions" })).toBe("relayed");
+    expect(connectionMode({ channelId: "c1", openSession: async () => ({ instanceId: "i1" }) })).toBe("relayed");
+  });
+
+  it("lets a session route win over the endpoint", () => {
+    expect(connectionMode({ channelId: "c1", endpoint: "https://chat", sessionUrl: "/chat/sessions" })).toBe("relayed");
+    expect(connectionMode({ channelId: "c1", endpoint: "https://chat", browserToken: "wcp_x", sessionUrl: "/chat/sessions" })).toBe("relayed");
   });
 
   it("says what is missing", () => {
     expect(connectionProblem({ channelId: "" })).toMatch(/channelId/);
-    expect(connectionProblem({ channelId: "c1" })).toMatch(/browserToken and endpoint.*sessionUrl/);
-    expect(connectionProblem({ channelId: "c1", browserToken: "wcp_x" })).toMatch(/endpoint is required/);
+    expect(connectionProblem({ channelId: "c1" })).toMatch(/endpoint for a public channel.*sessionUrl/);
+    expect(connectionProblem({ channelId: "c1", browserToken: "wcp_x" })).toMatch(/endpoint for a public channel/);
+    expect(connectionProblem({ channelId: "c1", endpoint: "https://chat" })).toBeUndefined();
     expect(connectionProblem({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat" })).toBeUndefined();
     expect(connectionProblem({ channelId: "c1", sessionUrl: "/chat/sessions" })).toBeUndefined();
     expect(connectionProblem({ channelId: "c1", openSession: async () => ({ instanceId: "i1" }) })).toBeUndefined();
   });
 
-  it("refuses a backend token, which must never reach a browser", async () => {
+  it("refuses a relay key, which must never reach a browser", async () => {
     const options = { channelId: "c1", browserToken: "wcb_secret", endpoint: "https://chat" };
-    expect(connectionProblem(options)).toMatch(/backend token/);
+    expect(connectionProblem(options)).toMatch(/relay key/);
+    expect(connectionProblem({ ...options, sessionUrl: "/chat/sessions" })).toMatch(/relay key/);
     const calls: Call[] = [];
-    await expect(openSession({ ...options, fetch: fetchReturning(200, ticket, calls) }, undefined)).rejects.toThrow(/backend token/);
+    await expect(openSession({ ...options, fetch: fetchReturning(200, ticket, calls) }, undefined)).rejects.toThrow(/relay key/);
     expect(calls).toHaveLength(0);
   });
 });
 
 describe("opening a session", () => {
-  it("asks Veloquix with the browser token and builds the hub address", async () => {
+  it("asks Veloquix with no token and builds the hub address", async () => {
     const calls: Call[] = [];
     const session = await openSession(
-      { channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat/", fetch: fetchReturning(200, ticket, calls) },
+      { channelId: "c1", endpoint: "https://chat/", fetch: fetchReturning(200, ticket, calls) },
       undefined,
     );
     expect(calls[0]?.url).toBe("https://chat/v1/webchat/c1/sessions");
-    expect((calls[0]?.init.headers as Record<string, string>)["X-WebChat-Token"]).toBe("wcp_x");
+    expect((calls[0]?.init.headers as Record<string, string>)["X-WebChat-Token"]).toBeUndefined();
     expect(calls[0]?.init.credentials).toBe("omit");
     expect(JSON.parse(calls[0]?.init.body as string)).toEqual({ instanceId: null });
     expect(session).toEqual({ channelId: "c1", instanceId: "i1", hubUrl: "https://chat/v1/webchat/hub", reconnected: false });
+  });
+
+  it("still sends a browser token an older embed carries", async () => {
+    const calls: Call[] = [];
+    await openSession({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat", fetch: fetchReturning(200, ticket, calls) }, undefined);
+    expect(calls[0]?.url).toBe("https://chat/v1/webchat/c1/sessions");
+    expect((calls[0]?.init.headers as Record<string, string>)["X-WebChat-Token"]).toBe("wcp_x");
+  });
+
+  it("asks your own server when both ways in are set, and keeps the browser token from it", async () => {
+    const calls: Call[] = [];
+    const session = await openSession(
+      {
+        channelId: "c1",
+        endpoint: "https://chat",
+        browserToken: "wcp_x",
+        sessionUrl: "https://me/chat/sessions",
+        fetch: fetchReturning(200, { instanceId: "i1" }, calls),
+      },
+      undefined,
+    );
+    expect(calls[0]?.url).toBe("https://me/chat/sessions");
+    expect((calls[0]?.init.headers as Record<string, string>)["X-WebChat-Token"]).toBeUndefined();
+    expect(session.hubUrl).toBe("https://chat/v1/webchat/hub");
   });
 
   it("asks your own server when relayed, with the chat to pick up and your cookie", async () => {
@@ -119,7 +152,7 @@ describe("opening a session", () => {
   });
 
   it("tells a chat that is over from one that is gone", async () => {
-    const anonymous = { channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat" };
+    const anonymous = { channelId: "c1", endpoint: "https://chat" };
     const over = openSession({ ...anonymous, fetch: fetchReturning(400, { reason: "Too long." }) }, "i1");
     await expect(over).rejects.toMatchObject({ status: 400, reason: "Too long.", over: true, unknown: false, message: "Too long." });
     const gone = openSession({ ...anonymous, fetch: fetchReturning(404, "") }, "i1");
@@ -129,14 +162,14 @@ describe("opening a session", () => {
 
   it("keeps what a refusal said for whoever is setting it up, apart from words for the visitor", async () => {
     const refused = openSession(
-      { channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat", fetch: fetchReturning(403, "Origin is not allowed for this webchat.") },
+      { channelId: "c1", endpoint: "https://chat", fetch: fetchReturning(403, "Origin is not allowed for this webchat.") },
       undefined,
     );
     await expect(refused).rejects.toMatchObject({ status: 403, reason: undefined, detail: "Origin is not allowed for this webchat." });
   });
 
   it("refuses an answer without an instance", async () => {
-    const opening = openSession({ channelId: "c1", browserToken: "wcp_x", endpoint: "https://chat", fetch: fetchReturning(200, {}) }, undefined);
+    const opening = openSession({ channelId: "c1", endpoint: "https://chat", fetch: fetchReturning(200, {}) }, undefined);
     await expect(opening).rejects.toThrow(/instance id/);
   });
 });

@@ -1,6 +1,6 @@
 # Set up a Relay channel
 
-Create a **Relay** channel and get your BotRunner application's client ID and secret. Keep the credentials and Veloquix chat endpoint (for example, `https://omni-ingress.live.veloquix.com`) in your server configuration. The [widget setup](README.md#relay) only needs the channel ID and your session route.
+Create a **Relay** channel in the portal. The portal shows the channel's relay key (`wcb_…`) once, when the channel is created. Keep it in your server's secret store. You can rotate it on the channel in the portal. Keep the Veloquix chat endpoint (for example, `https://omni-ingress.live.veloquix.com`) in your server configuration. The [widget setup](README.md#relay) only needs the channel ID and your session route.
 
 | Server | Relay package |
 | --- | --- |
@@ -20,8 +20,7 @@ import { ChatRelay } from "@veloquix/chatbot-relay";
 const relay = new ChatRelay({
   endpoint: process.env.VELOQUIX_CHAT_ENDPOINT,
   channelId: process.env.VELOQUIX_CHANNEL_ID,
-  clientId: process.env.VELOQUIX_CLIENT_ID,
-  clientSecret: process.env.VELOQUIX_CLIENT_SECRET,
+  relayKey: process.env.VELOQUIX_RELAY_KEY,
 });
 
 app.post("/chat/sessions", requireLogin, express.json(), checkCsrf, async (req, res, next) => {
@@ -38,6 +37,8 @@ app.post("/chat/sessions", requireLogin, express.json(), checkCsrf, async (req, 
   }
 });
 ```
+
+The relay key is a server secret. Never send it to the browser.
 
 Use a stable ID from your authenticated user record. The bot receives `identity=verified` and `user.id`, plus any name, email, phone, locale, or custom attributes you supply. Veloquix binds the session to that user.
 
@@ -63,10 +64,13 @@ If your front end uses its own API client, pass `openSession(instanceId)` in pla
 
 ## Implement your own route
 
-1. Get a server-side application token from `https://auth.veloquix.com/connect/token` using the OAuth client credentials grant.
-2. Use that bearer token to call `POST {endpoint}/v1/webchat/{channelId}/vouched-sessions` with `{ instanceId, user }`. Take `user` from your authenticated server session.
-3. On success, return Veloquix's ticket with an absolute `hubUrl` built from the endpoint and its `hubPath`. The browser uses this URL and the instance ID to connect directly to Veloquix.
+1. Call `POST {endpoint}/v1/webchat/{channelId}/vouched-sessions` with `{ instanceId, user }`. Send the relay key in the `X-WebChat-Token` header. Take `user` from your authenticated server session.
+2. On success, return Veloquix's ticket with an absolute `hubUrl` built from the endpoint and its `hubPath`. The browser uses this URL and the instance ID to connect directly to Veloquix.
 
-Return a 400 with the upstream `reason` when the chat has ended. Return 404 for an unknown or expired session or a resume request refused with 403. The widget starts a new chat after a 404. Handle other upstream failures as server errors.
+Return a 400 with the upstream `reason` when the chat has ended. Return 404 for an unknown or expired session or a resume request refused with 403. The widget starts a new chat after a 404. Handle other upstream failures as server errors. A 401 means Veloquix refused the relay key: check it, or rotate it on the channel in the portal.
+
+## Use an application instead of a relay key
+
+A BotRunner application's client ID and secret also work. Set `clientId` and `clientSecret` in place of `relayKey`. The Relay package then gets an application token from `https://auth.veloquix.com/connect/token` with the OAuth client credentials grant and sends it as a bearer token.
 
 The [session fixtures](spec/relay.json) give the requests and responses the widget and the Relay packages test against.

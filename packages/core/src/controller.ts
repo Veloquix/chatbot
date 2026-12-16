@@ -418,11 +418,11 @@ function explain(error: unknown, options: ChatConnectionOptions): string {
   }
   switch (error.status) {
     case 401:
-      return `the browser token was not accepted (401). Check browserToken, or rotate the token in the portal.${suffix}`;
+      return `Veloquix refused the session request (401). A public channel needs no token: check channelId and endpoint, and that the channel's type is "Public".${suffix}`;
     case 403:
       return `this page's origin is not one of the channel's allowed origins (403). Add ${originOf()} to them in the portal.${suffix}`;
     case 404:
-      return `no chat channel that takes a browser token was found (404). Check channelId and endpoint, and that the channel's type is "Browser embed".${suffix}`;
+      return `no public chat channel was found (404). Check channelId and endpoint, and that the channel's type is "Public".${suffix}`;
     default:
       return `the session request failed (${error.status}).${suffix}`;
   }

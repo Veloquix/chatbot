@@ -13,7 +13,7 @@ Requires .NET 10 or later.
 
 ## Add the session route
 
-Get the Relay channel ID and your BotRunner application's client ID and secret from the portal. Configure the relay with your Veloquix chat endpoint, such as `https://omni-ingress.live.veloquix.com`. Store the client secret in user secrets or your server's secret store.
+Get the Relay channel ID and relay key from the portal. The portal shows the relay key once, when the channel is created. Store it in user secrets or your server's secret store. Configure the relay with your Veloquix chat endpoint, such as `https://omni-ingress.live.veloquix.com`.
 
 This ASP.NET Core example assumes your app has configured authentication. The user ID claim must contain a stable ID for the signed-in user.
 
@@ -31,8 +31,7 @@ builder.Services.AddSingleton(new ChatRelay(new ChatRelayOptions
 {
     Endpoint = builder.Configuration["Veloquix:Endpoint"],
     ChannelId = builder.Configuration["Veloquix:ChannelId"],
-    ClientId = builder.Configuration["Veloquix:ClientId"],
-    ClientSecret = builder.Configuration["Veloquix:ClientSecret"],
+    RelayKey = builder.Configuration["Veloquix:RelayKey"],
 }));
 
 var app = builder.Build();
@@ -53,6 +52,8 @@ record SessionRequest(string InstanceId);
 ```
 
 Set the widget's `sessionUrl` to `/chat/sessions`. The widget connects to the hub URL in the reply for chat messages.
+
+To use a BotRunner application instead, set `ClientId` and `ClientSecret` in place of `RelayKey`.
 
 See the [Relay setup guide](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Relay.md) for route security, identity fields, and reply handling. See [`ChatRelayOptions`](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/packages/relay/dotnet/src/Veloquix.Chatbot.Relay/ChatRelay.cs) for advanced settings.
 

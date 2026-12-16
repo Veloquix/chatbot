@@ -94,14 +94,79 @@ class ChatRelayTest {
                 .map(scenario -> DynamicTest.dynamicTest(scenario.get("name").asText(), () -> run(scenario)));
     }
 
-    private static void run(JsonNode scenario) throws IOException {
+    @TestFactory
+    Stream<DynamicTest> doesWhatTheSpecSaysWithARelayKey() {
+        return StreamSupport.stream(SPEC.at("/relayKey/cases").spliterator(), false)
+                .map(scenario -> DynamicTest.dynamicTest(scenario.get("name").asText(), () -> runWithARelayKey(scenario)));
+    }
+
+    private static void runWithARelayKey(JsonNode scenario) throws IOException {
+        String channel = SPEC.at("/relayKey/options/channelId").asText();
+        String key = SPEC.at("/relayKey/options/relayKey").asText();
+        Veloquix veloquix = new Veloquix(script(scenario));
+        ChatRelay relay = ChatRelay.builder()
+                .endpoint(ENDPOINT + "/")
+                .channelId(channel)
+                .relayKey(key)
+                .authority(AUTHORITY)
+                .transport(veloquix)
+                .build();
+        String instanceId = scenario.get("instanceId").asText(null);
+        ChatUser user = user(scenario.get("user"));
+
+        if (scenario.has("error")) {
+            ChatRelayException failure = assertThrows(ChatRelayException.class, () -> relay.openSession(instanceId, user));
+            String says = scenario.at("/error/says").asText();
+            assertTrue(failure.getMessage().contains(says), () -> failure.getMessage() + " does not say " + says);
+            assertEquals(scenario.at("/error/status").isInt() ? (Integer) scenario.at("/error/status").asInt() : null, failure.status());
+        } else {
+            RelayAnswer answer = relay.openSession(instanceId, user);
+            assertEquals(scenario.at("/answer/status").asInt(), answer.status());
+            assertEquals(JSON.readTree(scenario.at("/answer/json").toString().replace("{endpoint}", ENDPOINT)), JSON.readTree(answer.body()));
+        }
+
+        assertTrue(veloquix.tokens.isEmpty());
+        assertEquals(scenario.get("upstream").size(), veloquix.sessions.size());
+        Session last = veloquix.sessions.get(veloquix.sessions.size() - 1);
+        assertEquals(ENDPOINT + SPEC.get("path").asText().replace("{channelId}", channel), last.url());
+        assertEquals(key, last.headers().get(SPEC.at("/relayKey/header").asText()));
+        assertNull(last.headers().get("Authorization"));
+        if (scenario.has("request")) {
+            assertEquals(scenario.get("request"), last.body());
+        }
+    }
+
+    @Test
+    void usesTheRelayKeyRatherThanTheApplicationWhenGivenBoth() {
+        String key = SPEC.at("/relayKey/options/relayKey").asText();
+        Veloquix veloquix = new Veloquix(List.of(TICKET));
+        ChatRelay relay = ChatRelay.builder()
+                .endpoint(ENDPOINT)
+                .channelId(CHANNEL)
+                .relayKey(key)
+                .clientId(SPEC.at("/options/clientId").asText())
+                .clientSecret(SPEC.at("/options/clientSecret").asText())
+                .authority(AUTHORITY)
+                .transport(veloquix)
+                .build();
+        relay.openSession(null, ChatUser.of("u-1"));
+        assertTrue(veloquix.tokens.isEmpty());
+        assertEquals(key, veloquix.sessions.get(0).headers().get(SPEC.at("/relayKey/header").asText()));
+        assertNull(veloquix.sessions.get(0).headers().get("Authorization"));
+    }
+
+    private static List<RelayTransport.Response> script(JsonNode scenario) {
         List<RelayTransport.Response> script = new ArrayList<>();
         for (JsonNode scripted : scenario.get("upstream")) {
             script.add(new RelayTransport.Response(
                     scripted.get("status").asInt(),
                     scripted.has("json") ? scripted.get("json").toString() : scripted.path("text").asText("")));
         }
-        Veloquix veloquix = new Veloquix(script);
+        return script;
+    }
+
+    private static void run(JsonNode scenario) throws IOException {
+        Veloquix veloquix = new Veloquix(script(scenario));
         ChatRelay relay = relayFor(veloquix);
         String instanceId = scenario.get("instanceId").asText(null);
         ChatUser user = user(scenario.get("user"));
@@ -188,7 +253,10 @@ class ChatRelayTest {
                 .getMessage().contains("endpoint is required"));
         assertTrue(assertThrows(ChatRelayException.class, () -> ChatRelay.builder().endpoint(ENDPOINT).channelId("support").clientId("a").clientSecret("b").build())
                 .getMessage().contains("is not a channel id"));
-        assertTrue(assertThrows(ChatRelayException.class, () -> ChatRelay.builder().endpoint(ENDPOINT).channelId(CHANNEL).build())
-                .getMessage().contains("clientId and clientSecret"));
+        String bare = assertThrows(ChatRelayException.class, () -> ChatRelay.builder().endpoint(ENDPOINT).channelId(CHANNEL).build())
+                .getMessage();
+        assertTrue(bare.startsWith("relayKey is required") && bare.contains("clientId and clientSecret"), bare);
+        assertTrue(assertThrows(ChatRelayException.class, () -> ChatRelay.builder().endpoint(ENDPOINT).channelId(CHANNEL).clientId("only-half").build())
+                .getMessage().contains("relayKey is required"));
     }
 }

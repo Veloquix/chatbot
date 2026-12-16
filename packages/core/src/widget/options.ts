@@ -107,7 +107,6 @@ export function colorSchemeOf(options: Pick<ChatbotOptions, "colorScheme">): Cha
 export function chatbotIdentity(options: ChatbotOptions): string {
   return JSON.stringify([
     options.channelId ?? "",
-    options.browserToken ?? "",
     options.endpoint ?? "",
     options.sessionUrl ?? "",
     displayOf(options) === "inline" ? "inline" : "floating",

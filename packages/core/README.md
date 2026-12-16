@@ -11,7 +11,7 @@ npm install @veloquix/chatbot
 
 ## Add the widget
 
-Create a Browser embed channel in the Veloquix portal. Use its channel ID and browser token with your Veloquix chat endpoint. See [visitor check compatibility](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#browser-embed-and-visitor-checks).
+Create a Public channel in the Veloquix portal and add your site's origin to its allowed origins. Use its channel ID with your Veloquix chat endpoint. See [visitor check compatibility](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md#public-channels-and-visitor-checks).
 
 ```js
 import { createChatbot } from "@veloquix/chatbot";
@@ -19,7 +19,6 @@ import "@veloquix/chatbot/style.css";
 
 const chatbot = createChatbot({
   channelId: "YOUR_CHANNEL_ID",
-  browserToken: "YOUR_BROWSER_TOKEN",
   endpoint: "https://omni-ingress.live.veloquix.com",
 });
 ```
@@ -32,6 +31,6 @@ For a Relay channel, pass `{ channelId, sessionUrl: "/chat/sessions" }`. Follow 
 
 - Set `theme: { accent: "#0f766e" }` to change the accent color. See [Styling](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Styling.md).
 - Use `ChatController` when building your own UI. See [widget options and the conversation API](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/Widget.md).
-- For the script tag, see [Browser embed](https://code.veloquix.com/Veloquix/chatbot#browser-embed).
+- For the script tag, see [Public](https://code.veloquix.com/Veloquix/chatbot#public).
 
 [MIT license](https://code.veloquix.com/Veloquix/chatbot/src/branch/trunk/LICENSE)

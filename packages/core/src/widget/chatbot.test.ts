@@ -422,8 +422,8 @@ describe("inline", () => {
 describe("options that can't work", () => {
   it("are refused with the reason", () => {
     expect(() => createChatbot({ channelId: "" })).toThrow(/channelId is required/);
-    expect(() => createChatbot({ channelId: "c1" })).toThrow(/browserToken and endpoint.*sessionUrl/);
-    expect(() => createChatbot({ channelId: "c1", browserToken: "wcb_secret", endpoint: "https://chat" })).toThrow(/backend token/);
+    expect(() => createChatbot({ channelId: "c1" })).toThrow(/endpoint for a public channel.*sessionUrl/);
+    expect(() => createChatbot({ channelId: "c1", browserToken: "wcb_secret", endpoint: "https://chat" })).toThrow(/relay key/);
     expect(document.querySelector(".vq-chatbot")).toBeNull();
   });
 });
