@@ -83,9 +83,14 @@ check(script.includes("VeloquixChatbot"), "chatbot.js does not define VeloquixCh
 check(!/^\s*(import|export)\s/m.test(script), "chatbot.js is not self-contained: it still has module syntax");
 check(script.startsWith(`/*! Veloquix Chatbot ${integrity.version} `), `chatbot.js does not start with build number ${integrity.version}`);
 check(script.includes(JSON.stringify(integrity.version)), `chatbot.js is not stamped with version ${integrity.version}`);
+const simon = read("packages", "core", "dist", "cdn", "simon.js").toString();
+check(simon.startsWith(`/*! Veloquix Chatbot ${integrity.version} `), `simon.js does not start with build number ${integrity.version}`);
+check(!/^\s*(import|export)\s/m.test(simon), "simon.js is not self-contained: it still has module syntax");
+check(simon.includes("https://omni-ingress.live.veloquix.com"), "simon.js lost its built-in endpoint");
+check(!script.includes("omni-ingress.live.veloquix.com"), "chatbot.js has an endpoint built in");
 check(stylesheet.includes("--vq-chatbot-stylesheet"), "chatbot.css lost the marker the script looks for");
 check(stylesheet.includes("@starting-style"), "chatbot.css lost its opening transition");
-for (const file of ["chatbot.js", "chatbot.css"]) {
+for (const file of ["chatbot.js", "simon.js", "chatbot.css"]) {
   const hash = `sha384-${createHash("sha384").update(read("packages", "core", "dist", "cdn", file)).digest("base64")}`;
   check(integrity[file] === hash, `integrity.json is out of date for ${file}`);
 }

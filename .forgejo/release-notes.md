@@ -6,7 +6,7 @@ The files attached here are the same packages, for downloading by hand:
 
 | Files | What they are |
 |---|---|
-| `chatbot-cdn-{npm}.tar.gz`, or the same thing as a `.zip` | The script-tag build, to serve from your own site: `chatbot.js`, `chatbot.css`, `chatbot.js.map` and `integrity.json` |
+| `chatbot-cdn-{npm}.tar.gz`, or the same thing as a `.zip` | The script-tag build, to serve from your own site: `chatbot.js`, `simon.js` (for Simon customers), `chatbot.css`, the two `.js.map` files and `integrity.json` |
 | `veloquix-chatbot-{npm}.tgz`, and `-react-`, `-vue-`, `-relay-` | The npm packages, as `npm install ./file.tgz` takes them: the widget, its React and Vue plugins, and the relay for Node |
 | `Veloquix.Chatbot.Relay.{version}.nupkg` | The relay for .NET |
 | `veloquix_chatbot_relay-{version}`, as `.whl` and `.tar.gz` | The relay for Python |

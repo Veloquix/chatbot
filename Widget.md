@@ -68,7 +68,7 @@ React and Vue expose the same conversation through `useChatbot()`. The [controll
 
 Replace `latest` in the URL with a version published to the CDN, for example `2026.1209.7`. For Subresource Integrity, use the `sha384` values in `integrity.json` next to that version's script and link the stylesheet explicitly.
 
-To self-host, unpack the `chatbot-cdn-*.tar.gz` or `.zip` from [Forgejo releases](https://code.veloquix.com/Veloquix/chatbot/releases) and serve `chatbot.js` and `chatbot.css` from the same directory. The script loads that stylesheet automatically.
+To self-host, unpack the `chatbot-cdn-*.tar.gz` or `.zip` from [Forgejo releases](https://code.veloquix.com/Veloquix/chatbot/releases) and serve `chatbot.js` and `chatbot.css` from the same directory. The script loads that stylesheet automatically. `simon.js`, the script Simon customers use, is `chatbot.js` with the Veloquix chat endpoint built in. It takes the same attributes and loads the same stylesheet.
 
 ## Content Security Policy
 

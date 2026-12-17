@@ -8,6 +8,8 @@ const types: Record<string, string> = {
   "chatbot.js": "text/javascript",
   "chatbot.css": "text/css",
   "chatbot.js.map": "application/json",
+  "simon.js": "text/javascript",
+  "simon.js.map": "application/json",
 };
 
 /**

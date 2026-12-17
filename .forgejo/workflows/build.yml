@@ -8,6 +8,7 @@
 #            @veloquix/chatbot-vue      packages/vue            the Vue plugin
 #            @veloquix/chatbot-relay    packages/relay/node     the relay, for Node
 #            chatbot.js + chatbot.css   packages/core/dist/cdn  what a CDN serves to a <script> tag
+#            simon.js                   packages/core/dist/cdn  chatbot.js with the chat endpoint built in
 #   dotnet   Veloquix.Chatbot.Relay     packages/relay/dotnet   the relay, for .NET
 #   python   veloquix-chatbot-relay     packages/relay/python   the relay, for Python
 #   go       …/chatbot/packages/relay/go                        the relay, for Go
@@ -120,12 +121,12 @@ jobs:
           grep -q "\"version\": \"$VERSION\"" packages/core/dist/cdn/integrity.json
 
       # The script-tag files, as an archive: a tarball, and a zip for anyone on Windows. Both hold
-      # the same four files, flat, ready to unpack into the folder that serves them.
+      # the same files, flat, ready to unpack into the folder that serves them.
       - name: Archive the script-tag files
         working-directory: packages/core/dist/cdn
         run: |
           set -euo pipefail
-          files="chatbot.js chatbot.js.map chatbot.css integrity.json"
+          files="chatbot.js chatbot.js.map simon.js simon.js.map chatbot.css integrity.json"
           tar --owner=0 --group=0 --numeric-owner -czf "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.tar.gz" $files
           zip -q -X "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.zip" $files
 

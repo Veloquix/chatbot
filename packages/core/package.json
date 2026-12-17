@@ -28,6 +28,7 @@
     },
     "./style.css": "./dist/chatbot.css",
     "./cdn/chatbot.js": "./dist/cdn/chatbot.js",
+    "./cdn/simon.js": "./dist/cdn/simon.js",
     "./cdn/chatbot.css": "./dist/cdn/chatbot.css",
     "./package.json": "./package.json"
   },

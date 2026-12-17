@@ -16,6 +16,17 @@ A public channel needs three things: the channel ID, the Veloquix chat endpoint,
 
 The script loads its stylesheet and adds a chat button. The browser connects directly to Veloquix, which checks the page's origin against the allowed origins. There is no token to add. When the channel checks its visitors, a new visitor sees a short browser check the first time they open the chat. See [widget configuration](Widget.md#public-channels-and-visitor-checks).
 
+## Simon
+
+Simon customers turn web chat on in the Simon app, under **Webchat**, and paste the tag it shows. The Simon script already knows the Veloquix chat endpoint, so the tag needs only the channel ID.
+
+```html
+<script src="https://cdn.veloquix.com/libraries/chatbot/latest/simon.js" async
+        data-channel-id="CHANNEL-ID"></script>
+```
+
+Every other attribute in the [widget guide](Widget.md) works the same way.
+
 ## Relay
 
 Create a Relay channel. The portal shows the channel's relay key once, when the channel is created. Keep it in your server's secret store. Add a route to your server that authenticates the visitor and opens a Veloquix chat session for them. Give the widget your route and the channel ID.

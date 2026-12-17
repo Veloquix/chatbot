@@ -11,11 +11,15 @@
  *
  * The stylesheet is fetched from beside the script unless the page already has it (or says `css: false`), so
  * one tag is enough, and a page that wants its own copy of the CSS just links it.
+ *
+ * `simon.js` is this same file built with the Veloquix chat endpoint filled in, for Simon customers: its tag
+ * needs only `data-channel-id`.
  */
 import { createChatbot, type ChatbotInstance } from "./widget/chatbot.js";
 import { chatbotIdentity, type ChatbotOptions } from "./widget/options.js";
 
 declare const __VQ_CHATBOT_VERSION__: string | undefined;
+declare const __VQ_CHATBOT_ENDPOINT__: string | undefined;
 
 export type VeloquixChatbotOptions = ChatbotOptions & {
   /**
@@ -53,6 +57,8 @@ declare global {
 
 const prefix = "[veloquix-chatbot]";
 const version = typeof __VQ_CHATBOT_VERSION__ === "string" ? __VQ_CHATBOT_VERSION__ : "dev";
+/** The endpoint a build was made for (`simon.js`). A chat that names an endpoint or a session route keeps its own. */
+const builtInEndpoint = typeof __VQ_CHATBOT_ENDPOINT__ === "string" && __VQ_CHATBOT_ENDPOINT__ ? __VQ_CHATBOT_ENDPOINT__ : undefined;
 // document.currentScript is only set while this classic script first runs.
 const script = document.currentScript instanceof HTMLScriptElement ? document.currentScript : null;
 const scriptUrl = script?.src || undefined;
@@ -186,6 +192,9 @@ const api: VeloquixChatbotApi = {
     if (!next.channelId) {
       console.error(`${prefix} init skipped: channelId is required.`);
       return;
+    }
+    if (builtInEndpoint && !next.endpoint && !next.sessionUrl && !next.openSession) {
+      next.endpoint = builtInEndpoint;
     }
     if (instance && options && chatbotIdentity(next) === chatbotIdentity(options)) {
       options = next;

@@ -3,10 +3,11 @@
 //   dist/*.js, *.d.ts        the ES module build (tsc; @microsoft/signalr stays a dependency)
 //   dist/chatbot.css         the stylesheet as written, exported as "@veloquix/chatbot/style.css"
 //   dist/cdn/chatbot.js      the script-tag build: one minified file with everything bundled in
+//   dist/cdn/simon.js        chatbot.js with the Veloquix chat endpoint built in, for Simon customers
 //   dist/cdn/chatbot.css     the stylesheet, minified
-//   dist/cdn/integrity.json  Subresource Integrity hashes of the two, for pages that pin a version
+//   dist/cdn/integrity.json  Subresource Integrity hashes of the three, for pages that pin a version
 //
-// The version stamped into chatbot.js is VQ_VERSION when set, otherwise package.json's.
+// The version stamped into chatbot.js and simon.js is VQ_VERSION when set, otherwise package.json's.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,24 +37,30 @@ copyFileSync(join(root, "src", "chatbot.css"), join(dist, "chatbot.css"));
 
 const banner = `/*! Veloquix Chatbot ${version} · https://code.veloquix.com/Veloquix/chatbot · MIT */`;
 
-await build({
-  absWorkingDir: root,
-  entryPoints: ["src/cdn.ts"],
-  outfile: "dist/cdn/chatbot.js",
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: ["es2019"],
-  minify: true,
-  sourcemap: true,
-  legalComments: "none",
-  banner: { js: banner },
-  define: {
-    __VQ_CHATBOT_VERSION__: JSON.stringify(version),
-    "process.env.NODE_ENV": JSON.stringify("production"),
-  },
-  logLevel: "warning",
-});
+/** The endpoint simon.js talks to: Simon is one hosted product, so its customers never choose one. */
+const simonEndpoint = "https://omni-ingress.live.veloquix.com";
+
+for (const [outfile, endpoint] of [["dist/cdn/chatbot.js", ""], ["dist/cdn/simon.js", simonEndpoint]]) {
+  await build({
+    absWorkingDir: root,
+    entryPoints: ["src/cdn.ts"],
+    outfile,
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: ["es2019"],
+    minify: true,
+    sourcemap: true,
+    legalComments: "none",
+    banner: { js: banner },
+    define: {
+      __VQ_CHATBOT_VERSION__: JSON.stringify(version),
+      __VQ_CHATBOT_ENDPOINT__: JSON.stringify(endpoint),
+      "process.env.NODE_ENV": JSON.stringify("production"),
+    },
+    logLevel: "warning",
+  });
+}
 
 await build({
   absWorkingDir: root,
@@ -69,7 +76,7 @@ await build({
 
 /** @type {Record<string, string>} */
 const integrity = {};
-for (const file of ["chatbot.js", "chatbot.css"]) {
+for (const file of ["chatbot.js", "simon.js", "chatbot.css"]) {
   const bytes = readFileSync(join(cdn, file));
   integrity[file] = `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
   console.log(`dist/cdn/${file}  ${(bytes.length / 1024).toFixed(1)} kB`);
