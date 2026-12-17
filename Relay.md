@@ -4,11 +4,11 @@ Create a **Relay** channel in the portal. The portal shows the channel's relay k
 
 | Server | Relay package |
 | --- | --- |
-| Node.js | [`@veloquix/chatbot-relay`](packages/relay/node/README.md) |
-| Python | [`veloquix-chatbot-relay`](packages/relay/python/README.md) |
-| Go | [`code.veloquix.com/veloquix/chatbot/packages/relay/go`](packages/relay/go/README.md) |
-| .NET | [`Veloquix.Chatbot.Relay`](packages/relay/dotnet/README.md) |
-| Java | [`com.veloquix:chatbot-relay`](packages/relay/java/README.md) |
+| Node.js | [`@veloquix/chatbot-relay`](relay/node/README.md) |
+| Python | [`veloquix-chatbot-relay`](relay/python/README.md) |
+| Go | [`code.veloquix.com/veloquix/chatbot/relay/go`](relay/go/README.md) |
+| .NET | [`Veloquix.Chatbot.Relay`](relay/dotnet/README.md) |
+| Java | [`com.veloquix:chatbot-relay`](relay/java/README.md) |
 
 ## Open a session from your server
 

@@ -8,17 +8,21 @@
     "packages/core",
     "packages/react",
     "packages/vue",
-    "packages/relay/node"
+    "relay/node"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm run build -w @veloquix/chatbot && npm run build -w @veloquix/chatbot-react -w @veloquix/chatbot-vue -w @veloquix/chatbot-relay",
+    "build": "npm run build:widget && npm run build:relay",
+    "build:widget": "npm run build -w @veloquix/chatbot && npm run build -w @veloquix/chatbot-react -w @veloquix/chatbot-vue",
+    "build:relay": "npm run build -w @veloquix/chatbot-relay",
     "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p tsconfig.tools.json",
     "lint": "eslint .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build && node scripts/verify-build.mjs",
+    "check:widget": "npm run typecheck -w @veloquix/chatbot -w @veloquix/chatbot-react -w @veloquix/chatbot-vue && tsc --noEmit -p tsconfig.tools.json && eslint . --ignore-pattern relay && vitest run packages && npm run build:widget && node scripts/verify-build.mjs widget",
+    "check:relay": "npm run typecheck -w @veloquix/chatbot-relay && eslint relay && vitest run relay && npm run build:relay && node scripts/verify-build.mjs relay",
     "dev": "vite demo"
   },
   "devDependencies": {

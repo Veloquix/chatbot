@@ -4,7 +4,7 @@
     go-module-zip.py <version> <output.zip>
 
 Every entry is stored under `<module path>@<version>/`, as the module zip format requires. The
-module path is read from packages/relay/go/go.mod. Entries get a fixed timestamp so the same source
+module path is read from relay/go/go.mod. Entries get a fixed timestamp so the same source
 always produces the same bytes.
 """
 
@@ -13,7 +13,7 @@ import re
 import sys
 import zipfile
 
-SOURCE = pathlib.Path(__file__).resolve().parents[2] / "packages" / "relay" / "go"
+SOURCE = pathlib.Path(__file__).resolve().parents[2] / "relay" / "go"
 SKIPPED_DIRECTORIES = {".git", "vendor"}
 
 

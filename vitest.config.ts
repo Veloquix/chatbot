@@ -12,7 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["packages/*/src/**/*.test.ts", "packages/relay/node/src/**/*.test.ts"],
+    include: ["packages/*/src/**/*.test.ts", "relay/node/src/**/*.test.ts"],
     // The stylesheet is read as text by a test that holds it to the theme's keys.
     css: true,
     restoreMocks: true,

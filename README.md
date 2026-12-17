@@ -55,7 +55,7 @@ Set `data-accent="#0f766e"` on the script tag or `theme: { accent: "#0f766e" }` 
 
 ## Releases
 
-[Download releases](https://code.veloquix.com/Veloquix/chatbot/releases) or follow the install steps in each package's README. The [widget guide](Widget.md) covers version pinning, self-hosting, and script options.
+[Download releases](https://code.veloquix.com/Veloquix/chatbot/releases) or follow the install steps in each package's README. The widget (`packages/`) and the relay (`relay/`) are built and released separately: widget releases are tagged `v…`, relay releases `relay-v…`. The [widget guide](Widget.md) covers version pinning, self-hosting, and script options.
 
 To run the local playground, use `npm ci` and `npm run dev`. Run `npm run check` to test and build the JavaScript packages.
 

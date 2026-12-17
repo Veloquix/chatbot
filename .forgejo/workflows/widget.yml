@@ -1,0 +1,220 @@
+# Builds, tests, signs and publishes the Veloquix chatbot widget: what runs in the visitor's browser.
+# The relay that stands behind it on a customer's server is built apart, by relay.yml.
+#
+# It runs when the widget changes: packages/, the demo, the build scripts, the shared spec or the
+# root npm configuration. A change to relay/ or to the documentation alone does not start it.
+#
+# One run stamps one version (see scripts/version.sh) on everything it produces:
+#
+#   @veloquix/chatbot          packages/core           the widget, framework-free, and the script-tag files
+#   @veloquix/chatbot-react    packages/react          the React plugin
+#   @veloquix/chatbot-vue      packages/vue            the Vue plugin
+#   chatbot.js + chatbot.css   packages/core/dist/cdn  what a CDN serves to a <script> tag
+#   simon.js                   packages/core/dist/cdn  chatbot.js with the chat endpoint built in
+#
+# The web job:
+#
+#   1. type-checks, lints, tests and builds the three packages (npm run check:widget)
+#   2. packs them and archives the script-tag files
+#   3. checksums and GPG-signs the lot (scripts/sign.sh)
+#   4. keeps the result as a workflow artifact
+#   5. on trunk, feature/* and bugfix/* pushes, publishes the packages to this Forgejo's npm registry
+#
+# The script-tag files are not a package in any registry's sense, so they are not published as
+# one. They travel as an archive, chatbot-cdn-<version>.tar.gz and .zip, which the release carries.
+# Putting them on the CDN itself is not this workflow's job.
+#
+# When the packages are published, a trunk build is cut as a release (scripts/release.sh): the tag
+# v<version>, a page under Releases, and the run's files attached to it for downloading by hand.
+#
+# Pull requests stop after step 4 and never need a secret.
+#
+# Secrets:
+#   RUNNER_PAT              token with package write access for the owning organization
+#   SDK_SIGNING_KEY         ASCII-armored GPG private key that signs releases
+#   SDK_SIGNING_PASSPHRASE  its passphrase (omit for a key without one)
+# Variables:
+#   PACKAGES_USER           the account RUNNER_PAT belongs to (default runner_account)
+#
+# Every job runs on the public-runner image (tooling-images, public-runner/), which carries every
+# toolchain used here and GnuPG, so nothing is downloaded but the packages' own dependencies.
+
+name: widget
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - trunk
+      - 'feature/**'
+      - 'bugfix/**'
+    paths:
+      - 'packages/**'
+      - 'demo/**'
+      - 'scripts/**'
+      - 'spec/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'eslint.config.js'
+      - 'vitest.config.ts'
+      - '.forgejo/workflows/widget.yml'
+      - '.forgejo/scripts/**'
+      - '.forgejo/release-notes.md'
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'demo/**'
+      - 'scripts/**'
+      - 'spec/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'eslint.config.js'
+      - 'vitest.config.ts'
+      - '.forgejo/workflows/widget.yml'
+      - '.forgejo/scripts/**'
+      - '.forgejo/release-notes.md'
+
+env:
+  PACKAGES_URL: ${{ github.server_url }}/api/packages/${{ github.repository_owner }}
+  PACKAGES_USER: ${{ vars.PACKAGES_USER || 'runner_account' }}
+
+jobs:
+  version:
+    runs-on: public-runner
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      nuget: ${{ steps.version.outputs.nuget }}
+      maven: ${{ steps.version.outputs.maven }}
+      npm: ${{ steps.version.outputs.npm }}
+      python: ${{ steps.version.outputs.python }}
+      go: ${{ steps.version.outputs.go }}
+      publish: ${{ steps.version.outputs.publish }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          RELEASE_BRANCH: trunk
+        run: .forgejo/scripts/version.sh
+
+      # Every job after this one publishes with RUNNER_PAT. Without it each would build, sign and
+      # only then be refused by its registry, so say it once here, before any of them starts.
+      - name: Check the publishing token
+        if: steps.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+        run: |
+          if [ -z "$PACKAGES_TOKEN" ]; then
+            echo "RUNNER_PAT is not set for this repository or its organization, so nothing can be published." >&2
+            exit 1
+          fi
+
+  web:
+    needs: version
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.npm }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Type-check, lint, test and build
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run check:widget
+
+      # `npm pkg set` rather than `npm version`: it edits the manifests and nothing else, so the
+      # lockfile is not re-resolved. The plugins are pinned to the core built in the same run, and
+      # the registry in each manifest is this Forgejo's, wherever the run happens. Packing rebuilds
+      # each package (prepack), which is what stamps the version into chatbot.js.
+      - name: Stamp and pack
+        run: |
+          set -euo pipefail
+          all="-w @veloquix/chatbot -w @veloquix/chatbot-react -w @veloquix/chatbot-vue"
+          npm pkg set "version=$VERSION" "publishConfig.registry=$PACKAGES_URL/npm/" $all
+          npm pkg set "dependencies.@veloquix/chatbot=$VERSION" -w @veloquix/chatbot-react -w @veloquix/chatbot-vue
+          mkdir -p out
+          npm pack $all --pack-destination "$GITHUB_WORKSPACE/out"
+          node scripts/verify-build.mjs widget
+          grep -q "\"version\": \"$VERSION\"" packages/core/dist/cdn/integrity.json
+
+      # The script-tag files, as an archive: a tarball, and a zip for anyone on Windows. Both hold
+      # the same files, flat, ready to unpack into the folder that serves them.
+      - name: Archive the script-tag files
+        working-directory: packages/core/dist/cdn
+        run: |
+          set -euo pipefail
+          files="chatbot.js chatbot.js.map simon.js simon.js.map chatbot.css integrity.json"
+          tar --owner=0 --group=0 --numeric-owner -czf "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.tar.gz" $files
+          zip -q -X "$GITHUB_WORKSPACE/out/chatbot-cdn-$VERSION.zip" $files
+
+      - name: Sign and checksum
+        env:
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          REQUIRE_SIGNATURE: ${{ needs.version.outputs.publish }}
+        run: .forgejo/scripts/sign.sh out
+
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: chatbot-web-${{ needs.version.outputs.version }}
+          path: out
+          if-no-files-found: error
+
+      # Release builds own the `latest` tag; branch builds go out as `next` so a plain
+      # `npm install` never picks one up. The core is published before the plugins that need it.
+      - name: Publish
+        if: needs.version.outputs.publish == 'true'
+        env:
+          PACKAGES_TOKEN: ${{ secrets.RUNNER_PAT }}
+          NODE_AUTH_TOKEN: ${{ secrets.RUNNER_PAT }}
+          DIST_TAG: ${{ needs.version.outputs.release == 'true' && 'latest' || 'next' }}
+        run: |
+          set -euo pipefail
+          registry="$PACKAGES_URL/npm/"
+          export NPM_CONFIG_USERCONFIG="$(mktemp)"
+          trap 'rm -f -- "$NPM_CONFIG_USERCONFIG"' EXIT
+          {
+            echo "@veloquix:registry=${registry}"
+            echo "//${registry#https://}:_authToken=\${NODE_AUTH_TOKEN}"
+          } > "$NPM_CONFIG_USERCONFIG"
+
+          for package in chatbot chatbot-react chatbot-vue; do
+            if npm view "@veloquix/${package}@${VERSION}" version >/dev/null 2>&1; then
+              echo "already published: @veloquix/${package}@${VERSION}"
+              continue
+            fi
+            # The leading ./ matters: npm reads a bare out/x.tgz as the GitHub repository out/x.tgz.
+            npm publish "./out/veloquix-${package}-${VERSION}.tgz" --tag "$DIST_TAG"
+          done
+
+  # Once the packages are published, a trunk build is cut as a release: a tag, a page under
+  # Releases, and every file the run built attached to it for downloading by hand. Branch builds
+  # publish their prerelease packages and stop there. The release is made with the job's own
+  # token, which may write to this repository and nothing else, so no secret is spent on it.
+  release:
+    needs: [version, web]
+    if: needs.version.outputs.release == 'true'
+    runs-on: public-runner
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: forgejo/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Cut the release
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
+          SDK_SIGNING_KEY: ${{ secrets.SDK_SIGNING_KEY }}
+          SDK_SIGNING_PASSPHRASE: ${{ secrets.SDK_SIGNING_PASSPHRASE }}
+          NPM_VERSION: ${{ needs.version.outputs.npm }}
+        run: |
+          set -euo pipefail
+          notes="$(mktemp)"
+          sed -e "s/{version}/$VERSION/g" -e "s/{npm}/$NPM_VERSION/g" .forgejo/release-notes.md > "$notes"
+          .forgejo/scripts/release.sh artifacts "v$VERSION" "Widget $VERSION" "$notes"
